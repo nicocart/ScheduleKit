@@ -1,0 +1,70 @@
+name: Test, package and release
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check PHP and JavaScript
+        run: |
+          for file in schedulekit.php includes/*.php tests/*.php; do php -l "$file"; done
+          php tests/schedule.php
+          php tests/updates.php
+          node --check assets/admin.js
+          node --check assets/engine.js
+      - name: Test in Chromium
+        run: |
+          npm install --no-save --no-audit --no-fund playwright@1.61.1
+          npx playwright install --with-deps chromium --only-shell
+          node --test tests/engine.cjs
+
+  package:
+    needs: test
+    runs-on: ubuntu-24.04
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    permissions:
+      contents: write
+    concurrency: schedulekit-release
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Package plugin
+        id: package
+        run: |
+          version=$(sed -n 's/^ \* Version: //p' schedulekit.php)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]]
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          git archive --format=zip --prefix=schedulekit/ --output=schedulekit.zip HEAD schedulekit.php includes assets
+          unzip -t schedulekit.zip
+          sha256sum schedulekit.zip > checksums.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: schedulekit-${{ steps.package.outputs.tag }}
+          path: |
+            schedulekit.zip
+            checksums.txt
+      - name: Publish new versions only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.package.outputs.tag }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Already released $TAG. Keeping the published files unchanged."
+            exit 0
+          fi
+          flags=()
+          if [[ "$TAG" == *-rc.* ]]; then flags+=(--prerelease); fi
+          gh release create "$TAG" schedulekit.zip checksums.txt \
+            --target "$GITHUB_SHA" --title "ScheduleKit $TAG" "${flags[@]}" \
+            --notes "WordPress 請安裝 schedulekit.zip。首次安裝或從 RC1 升級需手動上傳，後續可在外掛頁面啟用自動更新。"
