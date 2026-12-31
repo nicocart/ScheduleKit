@@ -21,7 +21,7 @@ function release( $version ) {
         'tag_name' => 'v' . $version,
         'prerelease' => str_contains( $version, '-rc.' ),
         'assets' => [ [
-            'browser_download_url' => ScheduleKit\REPOSITORY . "/releases/download/v$version/schedulekit.zip",
+            'browser_download_url' => ScheduleKit\REPOSITORY . "/releases/download/v$version/schedulekit-$version.zip",
             'digest' => 'sha256:' . hash( 'sha256', 'package' ),
         ] ],
     ];
@@ -31,6 +31,13 @@ function expect( $condition ) {
 }
 
 $invalid = release( '2.0.1' );
+$next = release( '1.0.0-rc.3' );
+$alias = $next['assets'][0];
+$alias['browser_download_url'] = ScheduleKit\REPOSITORY . '/releases/download/v1.0.0-rc.3/schedulekit.zip';
+array_unshift( $next['assets'], $alias );
+expect( ScheduleKit\release_update( [ $next ], '1.0.0-rc.2' )['package'] === $next['assets'][1]['browser_download_url'] );
+$next['assets'][1]['browser_download_url'] = ScheduleKit\REPOSITORY . '/releases/download/v1.0.0-rc.3/schedulekit-1.0.0-rc.2.zip';
+expect( ! isset( ScheduleKit\release_update( [ $next ], '1.0.0-rc.2' )['package'] ) );
 $invalid['assets'][0]['browser_download_url'] = 'https://example.org/schedulekit.zip';
 $releases = [ release( '1.0.0' ), release( '1.1.0-rc.3' ), $invalid, [ 'draft' => true ] + release( '2.0.2' ) ];
 expect( ScheduleKit\release_update( $releases, '1.0.0-rc.2' )['version'] === '1.1.0-rc.3' );

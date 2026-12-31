@@ -23,6 +23,14 @@
         return matches.length === 1 ? matches[0] : null;
     }
 
+    function bindingIssue(el, selector) {
+        // RC2 stored generic classes without the original widget identity.
+        if (/^\.(?:attachment-|size-|elementor-(?!element-))[\w-]+$/.test(selector) &&
+            el.closest('.elementor-element, [class*="elementor-element-"]')) return 'rebind';
+        const anchor = selector.match(/^(\.elementor-element-[a-z0-9]+|\.elementor-element\[data-id="[^"]+"\])\s/i);
+        if (anchor && el.ownerDocument.querySelectorAll(anchor[1]).length !== 1) return 'multiple';
+    }
+
     function inspect(el) {
         const link = el.closest('a') || one(el, 'a');
         const img = one(el, 'img');
@@ -110,6 +118,11 @@
                     continue;
                 }
                 const el = matches[0];
+                const issue = bindingIssue(el, slot.selector);
+                if (issue) {
+                    report(slot, issue);
+                    continue;
+                }
                 if (targets.has(el)) {
                     targets.set(el, null);
                     report(slot, 'multiple');
@@ -186,7 +199,7 @@
         }};
     }
 
-    window.ScheduleKit = {renderer, inspect};
+    window.ScheduleKit = {renderer, inspect, bindingIssue};
     if (!window.scheduleKitEndpoint || window.frameElement?.hasAttribute('data-sk-frame')) return;
 
     let view, timer, request, offset = 0, next;

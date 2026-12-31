@@ -18,7 +18,7 @@ function release_update( array $releases, string $installed ): array {
         if ( ! version_compare( $parts[1], $best['version'], '>' ) ) {
             continue;
         }
-        $package = REPOSITORY . "/releases/download/$tag/schedulekit.zip";
+        $package = REPOSITORY . "/releases/download/$tag/schedulekit-{$parts[1]}.zip";
         foreach ( $release['assets'] ?? [] as $asset ) {
             if ( ( $asset['browser_download_url'] ?? '' ) === $package
                 && preg_match( '/^sha256:([a-f0-9]{64})$/D', $asset['digest'] ?? '', $match ) ) {

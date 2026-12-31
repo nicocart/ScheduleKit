@@ -176,6 +176,18 @@
     }
     function generate(el) {
         const list = candidates(el);
+        const widget = el.closest('.elementor-element, [class*="elementor-element-"]');
+        if (widget) {
+            const explicit = list.find(css => (css.startsWith('#') || css.startsWith('[')) && unique(el, css));
+            if (explicit) return explicit;
+            const id = [...widget.classList].find(c => /^elementor-element-[a-z0-9]+$/i.test(c));
+            const anchor = id ? '.' + id : widget.dataset.id && '.elementor-element[data-id="' + CSS.escape(widget.dataset.id) + '"]';
+            if (!anchor || !unique(widget, anchor)) return null;
+            if (widget === el) return anchor;
+            const parts = el.localName === 'img' ? ['img'] : [...list, el.localName];
+            const part = parts.find(css => unique(el, anchor + ' ' + css));
+            return part ? anchor + ' ' + part : null;
+        }
         for (const css of list) if (unique(el, css)) return css;
         let path = '', structural = '';
         for (let node = el; node && node !== doc.body; node = node.parentElement) {
@@ -229,10 +241,16 @@
 
     function choose(el, auto = true) {
         if (!el || el === doc.body || !doc.body.contains(el) || el.closest('#wpadminbar,script,style,noscript,iframe')) return;
-        if (auto) selector.value = generate(el);
-        if (!unique(el, selector.value)) {
+        if (auto) selector.value = generate(el) || '';
+        if (!selector.value || !unique(el, selector.value)) {
+            clear();
             status.textContent = labels.multiple;
-            verified.value = '0';
+            return;
+        }
+        const issue = api.bindingIssue(el, selector.value);
+        if (issue) {
+            clear();
+            status.textContent = labels[issue];
             return;
         }
         selected = el;
@@ -282,7 +300,7 @@
             return;
         }
         choose(el, false);
-        if (fields.some(box => box.checked && box.disabled)) {
+        if (selected && fields.some(box => box.checked && box.disabled)) {
             verified.value = '0';
             status.textContent = labels.changed;
         }

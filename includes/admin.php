@@ -33,6 +33,7 @@ add_action( 'admin_enqueue_scripts', function ( $hook ) {
         wp_localize_script( 'schedulekit-admin', 'skLabels', [
             'ok' => __( '正常', 'schedulekit' ), 'missing' => __( '找不到元素', 'schedulekit' ),
             'multiple' => __( '多重匹配', 'schedulekit' ), 'changed' => __( '類型或內容結構已變更', 'schedulekit' ),
+            'rebind' => __( '舊版選取器無法辨識原本的 Elementor 元件，已停止替換。請重新點選正確元件並儲存版位。', 'schedulekit' ),
             'invalid' => __( '選取器無效', 'schedulekit' ), 'failed' => __( '圖片載入失敗', 'schedulekit' ),
             'weak' => __( '此定位依賴結構或動態屬性，改版後請重新檢查。', 'schedulekit' ),
             'select' => __( '選取圖片', 'schedulekit' ), 'matches' => __( '匹配數量', 'schedulekit' ),

@@ -4,7 +4,9 @@
 
 ## 下载与更新
 
-**[下载最新版 WordPress 安装包 schedulekit.zip](https://github.com/nicocart/ScheduleKit/releases/latest/download/schedulekit.zip)** · [版本说明与历史版本](https://github.com/nicocart/ScheduleKit/releases)
+**[下载最新带版本号的 WordPress 安装包](https://github.com/nicocart/ScheduleKit/releases/latest)** · [固定下载链接](https://github.com/nicocart/ScheduleKit/releases/latest/download/schedulekit.zip) · [历史版本](https://github.com/nicocart/ScheduleKit/releases)
+
+手动安装建议从版本页下载带版本号的文件，例如 `schedulekit-1.0.0-rc.3.zip`。固定链接的 `schedulekit.zip` 内容完全相同，供 RC2 自动更新及长期链接使用。只需安装一份。
 
 首个正式版发布前，仓库首页的 Latest 指向最新候选版。正式版发布后，后续候选版会标为 Pre-release，保留正式版下载入口。请使用上方安装包，GitHub 自动生成的 Source code 压缩包包含开发文件。
 
@@ -21,7 +23,7 @@
 5. 在「活動管理 → 新增活動」填写起止时间，勾选版位并从媒体库选图。勾选允许替换链接的版位时，链接留空会使用活动预设链接。文字、链接和显隐可独立使用。点击「預覽活動」检查尚未保存的内容，确认后「儲存並排程」。
 6. 若需重绑，进入「版位管理 → 檢測與編輯」。用同一条版位记录重新选取可保留关联。变更可替换字段后，应检查已关联的素材是否仍然适用。
 
-**RC2 已知限制**　若 Elementor 图片或按钮自动生成的选择器只有 `.attachment-full` 或 `.elementor-button`，请手动加上所属组件的唯一类名，例如 `.elementor-element-a8be716 img`，并验证唯一匹配。否则删掉原组件后，其他同类组件可能被误替换。
+**从 RC2 升级**　如果 Elementor 版位仅使用 `.attachment-full`、`.elementor-button` 或 `.elementor-button-text` 等通用类名，RC3 会跳过替换。请在原版位的「檢測與編輯」中重新点选目标组件并保存，已有活动关联会保留。新选择器会包含组件标识，例如 `.elementor-element-a8be716 img`。已有准确定位的版位无需重绑。
 
 ## 展示规则
 
@@ -47,7 +49,7 @@
 
 ## 发布流程
 
-每次推送 `main` 时，GitHub Actions 会运行测试并打包。要发布更新，在推送前提高 `schedulekit.php` 文件头的 `Version`，格式为 `1.0.0-rc.3` 或 `1.0.0`。工作流自动创建对应的 `v` 标签和 Release，并附上 `schedulekit.zip` 与 `checksums.txt`。相同版本只生成 Actions 构建产物，保留原发布包。
+每次推送 `main` 时，GitHub Actions 会运行测试并打包。要发布更新，在推送前提高 `schedulekit.php` 文件头的 `Version`，格式为 `1.0.0-rc.3` 或 `1.0.0`。工作流自动创建对应的 `v` 标签和 Release，并附上 `schedulekit-<版本号>.zip`、`schedulekit.zip` 与 `checksums.txt`。相同版本只生成 Actions 构建产物，保留原发布包。
 
 ## 本地回归
 

@@ -4,6 +4,62 @@ const assert = require('node:assert/strict');
 const {chromium} = require('playwright');
 const path = require('node:path');
 
+test('Elementor picker and renderer keep images and buttons scoped to the selected widget', async t => {
+    const browser = await chromium.launch();
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    page.setDefaultTimeout(4000);
+    const fields = 'id device scope kind custom selector verified tag original_image original_text original_link width height'.split(' ');
+    const buttons = 'desktop tablet mobile open exit confirm mode again cancel parent child verify'.split(' ');
+    const widget = id => `<div class="elementor-element elementor-element-${id}" data-id="${id}">
+        <a href="/photo"><img class="attachment-full size-full" width="80" height="50" alt="Photo"></a>
+        <a class="elementor-button" href="/shop"><span class="elementor-button-text">Shop</span></a></div>`;
+    await page.route('https://shop.test/**', route => route.fulfill({
+        contentType: 'text/html',
+        body: route.request().url().endsWith('/store') ? widget('a8be716') : `<main class="sk"><form>
+            ${fields.map(k => `<input name="${k}">`).join('')}
+            ${buttons.map(k => `<button type="button" data-do="${k}">${k}</button>`).join('')}
+            <input name="target" value="/store"><input type="checkbox" name="fields[]" value="visibility">
+            <div class="sk-asset"><div data-field="visibility"></div></div><div id="sk-more"></div>
+            <div id="sk-status"></div><div id="sk-controls"></div><div id="sk-picker">
+            <div id="sk-side"></div><div id="sk-detail"></div><div id="sk-info"></div><div id="sk-weak"></div>
+            <iframe data-sk-frame></iframe></div></form></main>`
+    }));
+    await page.goto('https://shop.test/admin');
+    await page.evaluate(() => { window.skLabels = {rebind: 'Rebind'}; });
+    for (const name of ['engine', 'admin']) {
+        await page.addScriptTag({path: path.resolve(__dirname, '../assets/' + name + '.js')});
+    }
+    await page.click('[data-do=open]');
+    const frame = page.frameLocator('iframe');
+    const selector = page.locator('[name=selector]');
+    for (const part of ['img', '.elementor-button-text', '.elementor-button']) {
+        await frame.locator(part).evaluate(el => el.click());
+        assert.equal(await selector.inputValue(), '.elementor-element-a8be716 ' + part);
+    }
+    await selector.fill('.elementor-button');
+    await page.click('[data-do=verify]');
+    assert.equal(await page.locator('#sk-status').textContent(), 'Rebind');
+    const links = () => frame.locator('a').evaluateAll(nodes => nodes.map(el => el.getAttribute('href')));
+    await page.evaluate(html => {
+        const doc = document.querySelector('iframe').contentDocument;
+        const view = ScheduleKit.renderer(doc);
+        const slot = {device:'all',scope:'site',asset:{link:'/promo'}};
+        window.render = legacy => view.update([
+            {...slot, tag:'img', selector:legacy ? '.attachment-full' : '.elementor-element-a8be716 img'},
+            {...slot, tag:'a', selector:legacy ? '.elementor-button' : '.elementor-element-a8be716 .elementor-button'}
+        ]);
+        doc.body.insertAdjacentHTML('beforeend', html);
+        render(false);
+    }, widget('b33dc78'));
+    assert.deepEqual(await links(), ['/promo','/promo','/photo','/shop']);
+    await frame.locator('.elementor-element-a8be716').evaluate(el => el.remove());
+    await page.evaluate(() => render(false));
+    assert.deepEqual(await links(), ['/photo','/shop']);
+    await page.evaluate(() => render(true));
+    assert.deepEqual(await links(), ['/photo','/shop']);
+});
+
 test('Cached page, device switch, dynamic DOM and exact restoration', async t => {
     const browser = await chromium.launch();
     t.after(() => browser.close());
