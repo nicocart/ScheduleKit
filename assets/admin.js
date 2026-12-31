@@ -22,6 +22,10 @@
             return;
         }
         url = target.href;
+        if (picker) {
+            frame.style.pointerEvents = 'none';
+            status.textContent = labels.loading;
+        }
         frame.src = url;
     }
 
@@ -225,11 +229,15 @@
     let parts = {};
     const original = {selector: selector.value, tag: field('tag').value, kind: field('kind').value, fields: fields.map(box => box.checked)};
 
-    function rootFor(el) {
-        return field('scope').value === 'instances' ? api.sourceRoot(el, field('source_id').value) : doc;
+    function sourceId(css) {
+        return field('scope').value === 'instances' ? field('source_id').value : api.marqueeSource(css);
+    }
+    function rootFor(el, css = '') {
+        const id = sourceId(css);
+        return id ? api.sourceRoot(el, id) : doc;
     }
     function unique(el, css) {
-        const nodes = rootFor(el)?.querySelectorAll(css);
+        const nodes = rootFor(el, css)?.querySelectorAll(css);
         return nodes?.length === 1 && nodes[0] === el;
     }
     const transient = /^(?:active|current|is-|has-|lazy|loaded|animated|swiper-|slick-|wd-active|menu-item-\d+$|post-\d+$|wp-image-|elementor-(?:widget|element$)|[a-f0-9]{12,}|\d)/i;
@@ -249,6 +257,13 @@
         const list = candidates(el);
         const widget = el.closest('.elementor-element, [class*="elementor-element-"]');
         if (widget) {
+            if (el.matches('.wd-marquee') && widget.matches('.elementor-widget-wd_marquee')) {
+                const owner = widget.closest('[data-elementor-id]')?.dataset.elementorId;
+                const key = widget.dataset.id;
+                if (owner && /^\d+$/.test(owner) && key && /^[a-z0-9]+$/i.test(key)) {
+                    return '[data-elementor-id="' + owner + '"] .elementor-element-' + key + '.elementor-widget-wd_marquee .wd-marquee';
+                }
+            }
             const explicit = list.find(css => (css.startsWith('#') || css.startsWith('[')) && unique(el, css));
             if (explicit) return explicit;
             const id = [...widget.classList].find(c => /^elementor-element-[a-z0-9]+$/i.test(c));
@@ -301,14 +316,21 @@
 
     function clear() {
         selected = null;
+        parts = {};
+        sync();
         verified.value = '0';
         status.textContent = info.textContent = detail.textContent = $('#sk-weak').textContent = '';
         if (overlay) highlight(null);
     }
 
+    function pickTarget(el) {
+        return el.closest('.elementor-widget-wd_marquee .wd-marquee') || el;
+    }
+
     function choose(el, auto = true) {
         if (!el || el === doc.body || !doc.body.contains(el) || el.closest('#wpadminbar,script,style,noscript,iframe')) return;
-        const root = rootFor(el);
+        if (auto) el = pickTarget(el);
+        const root = rootFor(el, auto ? '' : selector.value);
         if (!root || root === el) {
             clear();
             status.textContent = labels.outside;
@@ -321,23 +343,24 @@
             return;
         }
         const issue = api.bindingIssue(el, selector.value, root);
-        if (issue) {
+        parts = api.inspect(el);
+        if (issue || parts.ambiguous) {
             clear();
-            status.textContent = labels[issue];
+            status.textContent = labels[issue || 'marqueeAmbiguous'];
             return;
         }
         selected = el;
         highlight(el);
         const r = el.getBoundingClientRect();
-        parts = api.inspect(el);
-        const bg = doc.defaultView.getComputedStyle(el).backgroundImage.match(/url\(["']?(.*?)["']?\)/)?.[1];
+        const marquee = el.matches('.elementor-widget-wd_marquee .wd-marquee');
+        const bg = !marquee && doc.defaultView.getComputedStyle(el).backgroundImage.match(/url\(["']?(.*?)["']?\)/)?.[1];
         if (auto) {
-            field('kind').value = bg ? 'background' : parts.img ? 'image' : 'element';
-            if (!existing) {
+            field('kind').value = marquee ? 'element' : bg ? 'background' : parts.img ? 'image' : 'element';
+            if (!existing || (marquee && selector.value !== original.selector)) {
                 for (const box of fields) {
                     box.checked = box.value === 'link' && !!parts.link ||
                         box.value === 'image' && !!(bg || parts.img) ||
-                        box.value === 'text' && !!parts.text && !bg && !parts.img;
+                        box.value === 'text' && !!parts.text && (marquee || (!bg && !parts.img));
                 }
                 if (!fields.some(box => box.checked)) fields.find(box => box.value === 'visibility').checked = true;
             }
@@ -353,7 +376,7 @@
         const weak = /:nth-|:first-|:last-|swiper|slick|active|lazyload/.test(selector.value) || !!el.closest('.swiper-slide-duplicate,.slick-cloned');
         $('#sk-weak').textContent = weak ? labels.weak : '';
         verified.value = '1';
-        status.textContent = labels.ok + ' · ' + labels.matches + ' 1';
+        status.textContent = marquee ? labels.marquee : labels.ok + ' · ' + labels.matches + ' 1';
         sync();
     }
 
@@ -361,8 +384,9 @@
         clear();
         if (!doc || !selector.value) return;
         let found;
-        const root = field('scope').value === 'instances'
-            ? doc.querySelector('[data-elementor-id="' + field('source_id').value + '"]') : doc;
+        const id = sourceId(selector.value);
+        const roots = id ? [...doc.querySelectorAll('[data-elementor-id="' + id + '"]')] : [doc];
+        const root = roots.find(node => node !== doc && node.getClientRects().length) || roots[0];
         if (!root) { status.textContent = labels.outside; return; }
         try { found = root.querySelectorAll(selector.value); }
         catch { status.textContent = labels.invalid; return; }
@@ -428,6 +452,7 @@
     field('target').oninput = () => { clear(); doc = null; url = null; selector.value = ''; };
     frame.onload = () => {
         if (!url) return;
+        frame.style.pointerEvents = '';
         doc = frame.contentDocument;
         clear();
         if (!doc?.body || doc.location.pathname.replace(/\/$/, '') !== new URL(url).pathname.replace(/\/$/, '') || doc.location.search !== new URL(url).search) {
@@ -441,7 +466,7 @@
         doc.documentElement.append(overlay);
         mode(false);
         doc.addEventListener('mousemove', event => {
-            if (!interacting && !selected) highlight(event.target);
+            if (!interacting && !selected) highlight(pickTarget(event.target));
         }, true);
         doc.addEventListener('click', event => {
             if (interacting) return;

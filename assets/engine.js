@@ -29,6 +29,11 @@
         return root?.dataset.elementorId === String(id) ? root : null;
     }
 
+    // Only the picker-generated marquee selector may repeat across header layouts.
+    function marqueeSource(selector) {
+        return selector.match(/^\[data-elementor-id="(\d+)"\] \.elementor-element-[a-z0-9]+\.elementor-widget-wd_marquee \.wd-marquee$/i)?.[1];
+    }
+
     function bindingIssue(el, selector, root = el.ownerDocument) {
         // RC2 stored generic classes without the original widget identity.
         if (/^\.(?:attachment-|size-|elementor-(?!element-))[\w-]+$/.test(selector) &&
@@ -38,6 +43,17 @@
     }
 
     function inspect(el) {
+        if (el.matches('.elementor-widget-wd_marquee .wd-marquee')) {
+            const tracks = el.querySelectorAll(':scope > .wd-marquee-content');
+            if (tracks.length !== 2) return {ambiguous: true};
+            const items = [...tracks].map(track => one(track, '.wd-marquee-item'));
+            if (items.includes(null)) return {ambiguous: true};
+            const [first, copy] = items.map(inspect);
+            if (first.text?.data.trim() !== copy.text?.data.trim() || first.link?.href !== copy.link?.href) {
+                return {ambiguous: true};
+            }
+            return {text:first.text, link:first.link, copyText:copy.text, copyLink:copy.link};
+        }
         const link = el.closest('a') || one(el, 'a');
         const img = one(el, 'img');
         const texts = [];
@@ -83,14 +99,18 @@
         if (a.position) style('background-position', a.position);
         if (a.alt) attr(img, 'alt', a.alt);
         if (a.text) {
-            const old = text.data;
-            text.data = a.text;
-            undo.push(() => { text.data = old; });
+            for (const node of [text, parts.copyText].filter(Boolean)) {
+                const old = node.data;
+                node.data = a.text;
+                undo.push(() => { node.data = old; });
+            }
         }
         if (a.link) {
-            attr(link, 'href', a.link);
-            attr(link, 'target', a.blank ? '_blank' : '_self');
-            if (a.blank) attr(link, 'rel', ((link.getAttribute('rel') || '') + ' noopener').trim());
+            for (const anchor of [link, parts.copyLink].filter(Boolean)) {
+                attr(anchor, 'href', a.link);
+                attr(anchor, 'target', a.blank ? '_blank' : '_self');
+                if (a.blank) attr(anchor, 'rel', ((anchor.getAttribute('rel') || '') + ' noopener').trim());
+            }
         }
         if (a.visibility === 'hide') style('display', 'none');
         if (a.visibility === 'show') {
@@ -117,8 +137,8 @@
             const device = width < 768 ? 'mobile' : width < 1025 ? 'tablet' : 'desktop';
             for (const slot of slots) {
                 if (slot.device !== 'all' && slot.device !== device) continue;
-                const roots = slot.scope === 'instances'
-                    ? doc.querySelectorAll('[data-elementor-id="' + slot.sourceId + '"]') : [doc];
+                const sourceId = slot.scope === 'instances' ? slot.sourceId : marqueeSource(slot.selector);
+                const roots = sourceId ? doc.querySelectorAll('[data-elementor-id="' + sourceId + '"]') : [doc];
                 if (!roots.length) report(slot, 'missing');
                 for (const root of roots) {
                     let matches;
@@ -129,7 +149,7 @@
                         continue;
                     }
                     const el = matches[0];
-                    if (root !== doc && sourceRoot(el, slot.sourceId) !== root) {
+                    if (root !== doc && sourceRoot(el, sourceId) !== root) {
                         report(slot, 'missing');
                         continue;
                     }
@@ -153,6 +173,10 @@
             for (const [el, slot] of targets) {
                 if (!slot || active.has(el)) continue;
                 const parts = inspect(el);
+                if (parts.ambiguous) {
+                    report(slot, 'marqueeAmbiguous');
+                    continue;
+                }
                 const a = slot.asset;
                 if (el.localName !== slot.tag || (a.link && !parts.link) || (a.text && !parts.text) ||
                     ((a.alt || (a.image && slot.kind === 'image')) && !parts.img)) {
@@ -216,7 +240,7 @@
         }};
     }
 
-    window.ScheduleKit = {renderer, inspect, bindingIssue, sourceRoot};
+    window.ScheduleKit = {renderer, inspect, bindingIssue, sourceRoot, marqueeSource};
     if (!window.scheduleKitEndpoint || window.frameElement?.hasAttribute('data-sk-frame')) return;
 
     let view, timer, request, offset = 0, next, changed = false;

@@ -197,6 +197,40 @@ test('Shared content matches once per instance, including dynamically opened men
     assert.equal(await page.getByText('Original',{exact:true}).count(),7);
 });
 
+test('WoodMart marquee binds the overlay and message once and restores both tracks in each header', async t => {
+    const browser = await chromium.launch();
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    const item = '<span class="wd-marquee-item"><i aria-hidden="true">★</i>Sale<a href="/old" class="wd-fill"></a></span>';
+    const block = (id, first = item, second = first) => `<div data-elementor-id="${id}">
+        <div class="elementor-element elementor-element-b123abc elementor-widget-wd_marquee" data-id="b123abc">
+            <div class="wd-marquee"><div class="wd-marquee-content">${first}</div>
+            <div class="wd-marquee-content">${second}</div></div></div></div>`;
+    await page.setContent(block(12) + block(12) + block(34) + block(12, item + item) + block(12, item, item.replace('Sale','Other')));
+    await page.addScriptTag({path:path.resolve(__dirname,'../assets/engine.js')});
+    const before = await page.locator('body').innerHTML();
+    const selector = '[data-elementor-id="12"] .elementor-element-b123abc.elementor-widget-wd_marquee .wd-marquee';
+    await page.evaluate(selector => {
+        window.view = ScheduleKit.renderer(document);
+        window.show = (asset, scope = 'site') => view.update([{
+            selector, tag:'div', kind:'element', device:'all', scope, sourceId:12, asset
+        }]);
+        show({text:'Offer',link:'/new',blank:true});
+    }, selector);
+    assert.equal(await page.locator('a[href="/new"][target="_blank"]').count(),4);
+    assert.equal(await page.locator('.wd-marquee-item').filter({hasText:'Offer'}).count(),4);
+    assert.equal(await page.locator('i').count(),12);
+    assert.equal(await page.locator('[data-elementor-id="34"] a[href="/old"]').count(),2);
+    await page.evaluate(() => show({text:'Next'},'instances'));
+    assert.equal(await page.locator('a[href="/old"]').count(),12);
+    assert.equal(await page.locator('.wd-marquee-item').filter({hasText:'Next'}).count(),4);
+    await page.evaluate(() => show({link:'/only'}));
+    assert.equal(await page.locator('a[href="/only"]').count(),4);
+    assert.equal(await page.locator('.wd-marquee-item').filter({hasText:'Sale'}).count(),11);
+    await page.evaluate(() => view.destroy());
+    assert.equal(await page.locator('body').innerHTML(),before);
+});
+
 test('Elementor picker and renderer keep images and buttons scoped to the selected widget', async t => {
     const browser = await chromium.launch();
     t.after(() => browser.close());
@@ -213,6 +247,7 @@ test('Elementor picker and renderer keep images and buttons scoped to the select
             ${fields.map(k => `<input name="${k}">`).join('')}
             ${buttons.map(k => `<button type="button" data-do="${k}">${k}</button>`).join('')}
             <input name="target" value="/store"><input type="checkbox" name="fields[]" value="visibility">
+            <input type="checkbox" name="fields[]" value="text"><input type="checkbox" name="fields[]" value="link">
             <div id="sk-more"></div>
             <div id="sk-status"></div><div id="sk-controls"></div><div id="sk-picker">
             <div id="sk-side"></div><div id="sk-detail"></div><div id="sk-info"></div><div id="sk-weak"></div>
@@ -234,6 +269,22 @@ test('Elementor picker and renderer keep images and buttons scoped to the select
     await selector.fill('.elementor-button');
     await page.click('[data-do=verify]');
     assert.equal(await page.locator('#sk-status').textContent(), 'Rebind');
+    await page.evaluate(() => {
+        const doc = document.querySelector('iframe').contentDocument;
+        const track = '<div class="wd-marquee-content"><span class="wd-marquee-item">Sale<a class="wd-fill" href="/sale"></a></span></div>';
+        const header = '<div data-elementor-id="12"><div class="elementor-element elementor-element-b123abc elementor-widget-wd_marquee" data-id="b123abc"><div class="wd-marquee">' + track + track + '</div></div></div>';
+        doc.body.insertAdjacentHTML('beforeend', header + header);
+    });
+    for (const part of ['.wd-fill', '.wd-marquee-item', '.wd-marquee']) {
+        await frame.locator(part).last().evaluate(el=>el.click());
+        assert.equal(await page.inputValue('[name=verified]'),'1');
+        assert.equal(await page.inputValue('[name=original_text]'),'Sale');
+        assert.equal(await page.inputValue('[name=original_link]'),'https://shop.test/sale');
+        assert.deepEqual(await page.locator('input:checked:enabled').evaluateAll(nodes=>nodes.map(el=>el.value)),['text','link']);
+    }
+    await page.click('[data-do=verify]');
+    assert.equal(await page.inputValue('[name=verified]'),'1');
+    await frame.locator('[data-elementor-id="12"]').evaluateAll(headers => headers.forEach(el => el.remove()));
     const links = () => frame.locator('a').evaluateAll(nodes => nodes.map(el => el.getAttribute('href')));
     await page.evaluate(html => {
         const doc = document.querySelector('iframe').contentDocument;
