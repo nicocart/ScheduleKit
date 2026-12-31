@@ -25,6 +25,15 @@
 .sk .sk-status { display: inline-block; padding: 2px 9px; background: #e8f4f0; color: #11584e; border-radius: 3px; white-space: nowrap; }
 .sk summary { color: #b32d2e; cursor: pointer; }
 .sk .sk-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(265px,100%),1fr)); gap: 18px; }
+.sk .sk-source { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit,minmax(min(265px,100%),1fr)); gap: 12px 18px; }
+.sk .sk-search { position: relative; min-width: 0; }
+.sk #sk-results { position: absolute; z-index: 10; inset-inline: 0; max-height: 280px; overflow-y: auto; background: white; border: 1px solid #8c8f94; border-radius: 4px; box-shadow: 0 4px 12px #1727341f; }
+.sk #sk-results [role=option] { cursor: pointer; padding: 10px 12px; overflow-wrap: anywhere; }
+.sk #sk-results [role=option]:hover, .sk #sk-results [aria-selected=true] { background: #eaf4fb; }
+.sk #sk-results small { display: block; color: #50575e; margin-top: 3px; }
+.sk .sk-scope { grid-column: 1 / -1; }
+.sk #sk-scope-hint { color: var(--accent); font-weight: 600; margin: 0 0 8px; }
+.sk .sk-scope summary { color: #135e96; }
 .sk label { display: block; font-weight: 500; }
 .sk :is(input:not([type=checkbox],[type=hidden]),select,textarea) { display: block; width: 100%; max-width: none; margin: 6px 0; }
 .sk .sk-check { display: inline-block; margin: 0 16px 10px 0; }

@@ -77,7 +77,10 @@ function compile_schedule( array $slots, array $campaigns ): array {
             continue;
         }
         $target = array_intersect_key( $slot, array_flip( [ 'selector', 'tag', 'device', 'scope', 'kind', 'urls' ] ) );
-        if ( in_array( $target['scope'], [ 'site', 'product', 'page', 'post' ], true ) ) {
+        if ( 'instances' === $target['scope'] ) {
+            $target['sourceId'] = $slot['source']['id'];
+        }
+        if ( in_array( $target['scope'], [ 'site', 'product', 'page', 'post', 'instances' ], true ) ) {
             unset( $target['urls'] );
         }
         $compiled[ $id ] = [

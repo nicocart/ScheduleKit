@@ -4,6 +4,7 @@ namespace ScheduleKit;
 defined( 'ABSPATH' ) || exit;
 
 require_once __DIR__ . '/input.php';
+require_once __DIR__ . '/sources.php';
 require_once __DIR__ . '/views.php';
 
 function admin_link( string $page, array $args = [] ): string {
@@ -51,11 +52,23 @@ add_action( 'admin_enqueue_scripts', function ( $hook ) {
             wp_enqueue_media();
         }
         engine();
+        if ( isset( $_GET['edit'] ) ) {
+            wp_enqueue_script( 'schedulekit-sources', $base . 'sources.js', [], version(), true );
+            wp_localize_script( 'schedulekit-sources', 'skSources', [
+                'loading' => __( '搜尋中…', 'schedulekit' ),
+                'empty' => __( '找不到符合的內容，請換個關鍵字。', 'schedulekit' ),
+                'error' => __( '搜尋失敗，請重新搜尋或改用自訂網址。', 'schedulekit' ),
+                'choose' => __( '請從結果選取內容。', 'schedulekit' ),
+                'shared' => SHARED_TYPES,
+                'home' => home_url( '/' ),
+            ] );
+        }
         wp_enqueue_script( 'schedulekit-admin', $base . 'admin.js', [ 'schedulekit-engine' ], version(), true );
         wp_localize_script( 'schedulekit-admin', 'skLabels', [
             'ok' => __( '正常', 'schedulekit' ), 'missing' => __( '找不到元素', 'schedulekit' ),
             'multiple' => __( '多重匹配', 'schedulekit' ), 'changed' => __( '類型或內容結構已變更', 'schedulekit' ),
             'rebind' => __( '舊版選取器無法辨識原本的 Elementor 元件，已停止替換。請重新點選正確元件並儲存版位。', 'schedulekit' ),
+            'outside' => __( '請選取指定區塊內的元素。若沒有 Elementor 區塊標記，請改用自訂網址綁定。', 'schedulekit' ),
             'invalid' => __( '選取器無效', 'schedulekit' ), 'failed' => __( '圖片載入失敗', 'schedulekit' ),
             'weak' => __( '此定位依賴結構或動態屬性，改版後請重新檢查。', 'schedulekit' ),
             'select' => __( '選取圖片', 'schedulekit' ), 'matches' => __( '匹配數量', 'schedulekit' ),

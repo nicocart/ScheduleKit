@@ -84,8 +84,10 @@ function read_slot( array $data, array $slots, int $id ): array {
     check( $fields && $tag && $selector && strlen( $selector ) <= 1024 && ! preg_match( '/[{};<\x00-\x1f]/', $selector )
         && '1' === $data['verified'], __( '請先在選取器中驗證唯一元素並勾選允許替換的內容。', 'schedulekit' ) );
     $device = choice( $data['device'], [ 'all', 'desktop', 'tablet', 'mobile' ] );
-    $scope = choice( $data['scope'], [ 'single', 'multi', 'path', 'site', 'product', 'post', 'page' ] );
-    $urls = [ url( $data['target'], true ) ];
+    [ $source, $target ] = read_source( $data, true );
+    $scope = choice( $data['scope'], array_keys( scopes() ) );
+    check( 'instances' !== $scope || in_array( $source['type'] ?? '', SHARED_TYPES, true ), __( '請選擇共用區塊或範本。', 'schedulekit' ) );
+    $urls = [ $target ];
     if ( 'multi' === $scope ) {
         foreach ( preg_split( '/\R/', trim( $data['more'] ), -1, PREG_SPLIT_NO_EMPTY ) as $value ) {
             $urls[] = url( $value, true );
@@ -96,7 +98,9 @@ function read_slot( array $data, array $slots, int $id ): array {
             continue;
         }
         $same_device = $device === $other['device'] || 'all' === $device || 'all' === $other['device'];
+        if ( 'instances' === $scope && 'instances' === $other['scope'] && $source['id'] !== $other['source']['id'] ) continue;
         $same_page = 'site' === $scope || 'site' === $other['scope'] || array_intersect( $urls, $other['urls'] )
+            || ( 'instances' === $scope && 'instances' === $other['scope'] )
             || ( $scope === $other['scope'] && in_array( $scope, [ 'product', 'post', 'page' ], true ) );
         check( ! $same_device || ! $same_page, sprintf( __( '已綁定於「%s」。', 'schedulekit' ), $other['name'] ) );
     }
@@ -106,14 +110,14 @@ function read_slot( array $data, array $slots, int $id ): array {
         'text' => sanitize_text_field( $data['original_text'] ),
         'width' => absint( $data['width'] ), 'height' => absint( $data['height'] ),
     ];
-    return compact( 'kind', 'fields', 'selector', 'tag', 'device', 'scope', 'urls', 'original' );
+    return compact( 'kind', 'fields', 'selector', 'tag', 'device', 'scope', 'urls', 'original', 'source' );
 }
 
 function read_campaign( array $data, array $slots ): array {
     $start = timestamp( $data['start'] );
     $end = timestamp( $data['end'] );
     check( $end > $start, __( '結束時間須晚於開始時間。', 'schedulekit' ) );
-    $link = url( $data['link'] );
+    [ $source, $link ] = read_source( $data, false );
     $assets = [];
     foreach ( $data['assets'] ?? [] as $id => $raw ) {
         if ( empty( $raw['use'] ) ) {
@@ -126,7 +130,7 @@ function read_campaign( array $data, array $slots ): array {
         $assets[ $id ] = $asset;
     }
     check( $assets, __( '請至少選取一個版位。', 'schedulekit' ) );
-    return compact( 'start', 'end', 'link', 'assets' ) + [
+    return compact( 'start', 'end', 'link', 'assets', 'source' ) + [
         'priority' => (int) $data['priority'],
         'notes' => sanitize_textarea_field( $data['notes'] ),
     ];

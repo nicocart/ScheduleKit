@@ -132,25 +132,40 @@ test('Campaign link hints follow the saved value, page choice, overrides and cle
     t.after(() => browser.close());
     const page = await browser.newPage();
     const buttons = 'desktop tablet mobile exit preview simulate before during after'.split(' ');
+    await page.route('https://shop.test/search', route => route.fulfill({json:{success:true,data:[
+        {id:5,title:'Sample',url:'https://shop.test/page/'}
+    ]}}));
     await page.setContent(`<main class="sk"><form>
         <input name="start"><input name="link" value="/saved/">
-        <select name="campaign_page"><option value=""></option><option value="/page/">Page</option></select>
+        <input name="_wpnonce"><input name="type" value="sk_campaign">
+        <div class="sk-source"><select name="source_type"><option value="custom">URL</option><option value="page">Page</option></select>
+        <input name="source_id" value="0"><div><input type="search" id="sk-query"><div id="sk-results" hidden></div><span role="status"></span></div>
+        <div class="sk-address"></div></div>
         <div class="sk-links"><a href="/original/">Original</a><div data-field="link">
           <input type="text" name="assets[1][link]"><input type="checkbox">
         </div><output></output></div>
         <div id="sk-sim"><iframe></iframe></div>
         ${buttons.map(k=>`<button type="button" data-do="${k}">${k}</button>`).join('')}
     </form></main>`);
-    await page.evaluate(() => {window.skLabels = {sharedLink:'Shared',slotLink:'Slot',originalLink:'Original'};});
+    await page.evaluate(() => {
+        window.skLabels = {sharedLink:'Shared',slotLink:'Slot',originalLink:'Original'};
+        window.skSources = {choose:'Select a result'};
+        window.ajaxurl = 'https://shop.test/search';
+    });
+    await page.addScriptTag({path:path.resolve(__dirname,'../assets/sources.js')});
     await page.addScriptTag({path:path.resolve(__dirname,'../assets/admin.js')});
     const hint = () => page.textContent('.sk-links output');
     const own = page.locator('.sk-links input[type=text]');
     const shared = page.locator('[name=link]');
     assert.equal(await hint(),'Shared · /saved/');
-    await page.selectOption('select','/page/');
-    assert.equal(await hint(),'Shared · /page/');
+    await page.selectOption('select','page');
+    await page.fill('#sk-query','Sample');
+    await page.locator('#sk-results [role=option]').click({timeout:4000});
+    assert.equal(await hint(),'Shared · https://shop.test/page/');
+    assert.equal(await page.inputValue('[name=source_id]'),'5');
     await own.fill('/slot/?a=1&b=2');
     await shared.fill('/other/');
+    assert.equal(await page.inputValue('[name=source_id]'),'0');
     assert.equal(await hint(),'Slot · /slot/?a=1&b=2');
     await own.fill('');
     assert.equal(await hint(),'Shared · /other/');
@@ -158,6 +173,28 @@ test('Campaign link hints follow the saved value, page choice, overrides and cle
     assert.equal(await hint(),'Original');
     assert(await page.locator('input[type=checkbox]').isDisabled());
     assert.equal(await page.locator('.sk-links a').getAttribute('href'),'/original/');
+});
+
+test('Shared content matches once per instance, including dynamically opened menus', async t => {
+    const browser = await chromium.launch();
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    const button = '<div class="elementor-element elementor-element-a11ce"><a class="elementor-button" href="/old">Original</a></div>';
+    const block = (id, content = button) => `<div data-elementor-id="${id}">${content}</div>`;
+    await page.setContent(block(12) + block(12) + block(34) + block(12,button + button) + button);
+    await page.addScriptTag({path:path.resolve(__dirname,'../assets/engine.js')});
+    await page.evaluate(() => {
+        window.view = ScheduleKit.renderer(document);
+        view.update([{scope:'instances',sourceId:12,selector:'.elementor-element-a11ce .elementor-button',
+            tag:'a',kind:'element',device:'all',asset:{text:'Offer',link:'/new'}}]);
+    });
+    const links = page.locator('a');
+    assert.deepEqual(await links.allTextContents(),['Offer','Offer','Original','Original','Original','Original']);
+    await page.evaluate(html=>document.body.insertAdjacentHTML('beforeend',html),block(12));
+    await page.waitForSelector('[data-elementor-id]:last-child a[href="/new"]',{timeout:3000});
+    await page.evaluate(()=>view.update([]));
+    assert.equal(await page.locator('a[href="/old"]').count(),7);
+    assert.equal(await page.getByText('Original',{exact:true}).count(),7);
 });
 
 test('Elementor picker and renderer keep images and buttons scoped to the selected widget', async t => {

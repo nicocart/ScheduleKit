@@ -61,6 +61,11 @@ expect( array_key_exists( 'default', $paused[1] ), false );
 expect( ScheduleKit\snapshot( $paused, 15 )['slots'], [] );
 $slot['state'] = 'paused';
 expect( ScheduleKit\compile_schedule( [ 1 => $slot ], $campaigns ), [] );
+$shared = [ 'state' => 'live', 'scope' => 'instances', 'source' => [ 'type' => 'cms_block', 'id' => 12 ] ] + $slot;
+$offer = ScheduleKit\snapshot( ScheduleKit\compile_schedule( [ 1 => $shared ], [ 1 => $event ] ), 11 )['slots'][0];
+expect( $offer['sourceId'], 12 );
+expect( isset( $offer['urls'] ), false );
+expect( isset( $offer['source'] ), false );
 
 $hero = [
     'name' => 'Homepage', 'state' => 'live', 'kind' => 'background', 'tag' => 'div',

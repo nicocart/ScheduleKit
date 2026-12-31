@@ -7,7 +7,8 @@ defined( 'ABSPATH' ) || exit;
 function image_targets( array $slots ): array {
     $targets = [];
     foreach ( $slots as $slot ) {
-        if ( 'live' !== $slot['state'] || ! in_array( 'image', $slot['fields'], true ) ) {
+        // Shared menus may be inserted after load. Never hide their selectors globally.
+        if ( 'instances' === $slot['scope'] || 'live' !== $slot['state'] || ! in_array( 'image', $slot['fields'], true ) ) {
             continue;
         }
         // Only simple, stable selectors can be used safely before the DOM is available.
@@ -34,7 +35,7 @@ function matches_request( array $target ): bool {
         if ( 'path' === $target['scope'] ) return str_starts_with( $path . '/', $base . '/' );
         if ( $path !== $base ) continue;
         parse_str( wp_parse_url( $url, PHP_URL_QUERY ) ?? '', $query );
-        foreach ( array_merge( array_keys( $query ), [ 'page_id', 'p', 'post_type', 'product', 's' ] ) as $key ) {
+        foreach ( array_merge( array_keys( $query ), [ 'page_id', 'p', 'post_type', 'product', 's', 'cat', 'category_name', 'product_cat', 'cms_block', 'elementor_library' ] ) as $key ) {
             if ( ( $query[ $key ] ?? null ) !== ( $_GET[ $key ] ?? null ) ) continue 2;
         }
         return true;

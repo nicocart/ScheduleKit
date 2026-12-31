@@ -2,7 +2,7 @@
     'use strict';
 
     function onPage(slot, doc) {
-        if (slot.scope === 'site') return true;
+        if (slot.scope === 'site' || slot.scope === 'instances') return true;
         if (!slot.urls) return doc.body.classList.contains(slot.scope === 'page' ? 'page' : 'single-' + slot.scope);
         const path = url => url.pathname.replace(/\/+$/, '');
         const here = new URL(doc.URL);
@@ -13,7 +13,8 @@
             for (const [key, val] of url.searchParams) {
                 if (here.searchParams.get(key) !== val) return false;
             }
-            return ['page_id', 'p', 'post_type', 'product', 's'].every(k => here.searchParams.get(k) === url.searchParams.get(k));
+            return ['page_id', 'p', 'post_type', 'product', 's', 'cat', 'category_name', 'product_cat', 'cms_block', 'elementor_library']
+                .every(k => here.searchParams.get(k) === url.searchParams.get(k));
         });
     }
 
@@ -23,12 +24,17 @@
         return matches.length === 1 ? matches[0] : null;
     }
 
-    function bindingIssue(el, selector) {
+    function sourceRoot(el, id) {
+        const root = el.closest('[data-elementor-id]');
+        return root?.dataset.elementorId === String(id) ? root : null;
+    }
+
+    function bindingIssue(el, selector, root = el.ownerDocument) {
         // RC2 stored generic classes without the original widget identity.
         if (/^\.(?:attachment-|size-|elementor-(?!element-))[\w-]+$/.test(selector) &&
             el.closest('.elementor-element, [class*="elementor-element-"]')) return 'rebind';
         const anchor = selector.match(/^(\.elementor-element-[a-z0-9]+|\.elementor-element\[data-id="[^"]+"\])\s/i);
-        if (anchor && el.ownerDocument.querySelectorAll(anchor[1]).length !== 1) return 'multiple';
+        if (anchor && root.querySelectorAll(anchor[1]).length !== 1) return 'multiple';
     }
 
     function inspect(el) {
@@ -111,24 +117,33 @@
             const device = width < 768 ? 'mobile' : width < 1025 ? 'tablet' : 'desktop';
             for (const slot of slots) {
                 if (slot.device !== 'all' && slot.device !== device) continue;
-                let matches;
-                try { matches = doc.querySelectorAll(slot.selector); }
-                catch { report(slot, 'invalid'); continue; }
-                if (matches.length !== 1) {
-                    report(slot, matches.length ? 'multiple' : 'missing');
-                    continue;
-                }
-                const el = matches[0];
-                const issue = bindingIssue(el, slot.selector);
-                if (issue) {
-                    report(slot, issue);
-                    continue;
-                }
-                if (targets.has(el)) {
-                    targets.set(el, null);
-                    report(slot, 'multiple');
-                } else {
-                    targets.set(el, slot);
+                const roots = slot.scope === 'instances'
+                    ? doc.querySelectorAll('[data-elementor-id="' + slot.sourceId + '"]') : [doc];
+                if (!roots.length) report(slot, 'missing');
+                for (const root of roots) {
+                    let matches;
+                    try { matches = root.querySelectorAll(slot.selector); }
+                    catch { report(slot, 'invalid'); break; }
+                    if (matches.length !== 1) {
+                        report(slot, matches.length ? 'multiple' : 'missing');
+                        continue;
+                    }
+                    const el = matches[0];
+                    if (root !== doc && sourceRoot(el, slot.sourceId) !== root) {
+                        report(slot, 'missing');
+                        continue;
+                    }
+                    const issue = bindingIssue(el, slot.selector, root);
+                    if (issue) {
+                        report(slot, issue);
+                        continue;
+                    }
+                    if (targets.has(el)) {
+                        targets.set(el, null);
+                        report(slot, 'multiple');
+                    } else {
+                        targets.set(el, slot);
+                    }
                 }
             }
             for (const [el, entry] of active) {
@@ -201,7 +216,7 @@
         }};
     }
 
-    window.ScheduleKit = {renderer, inspect, bindingIssue};
+    window.ScheduleKit = {renderer, inspect, bindingIssue, sourceRoot};
     if (!window.scheduleKitEndpoint || window.frameElement?.hasAttribute('data-sk-frame')) return;
 
     let view, timer, request, offset = 0, next, changed = false;

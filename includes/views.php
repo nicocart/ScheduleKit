@@ -22,6 +22,7 @@ function devices(): array {
 
 function scopes(): array {
     return [
+        'instances' => __( '所有引用此區塊或範本的位置', 'schedulekit' ),
         'single' => __( '僅指定頁面', 'schedulekit' ), 'multi' => __( '多個指定頁面', 'schedulekit' ),
         'site' => __( '全站', 'schedulekit' ), 'path' => __( '指定路徑及子路徑', 'schedulekit' ),
         'product' => __( '商品頁', 'schedulekit' ), 'post' => __( '文章', 'schedulekit' ), 'page' => __( '所有頁面', 'schedulekit' ),
@@ -80,6 +81,12 @@ function screen() {
     $slots = records( SLOT );
     $events = records( CAMPAIGN );
     $is_slot = 'schedulekit-slots' === $page;
+    foreach ( $slots as $key => $slot ) {
+        if ( 'instances' !== $slot['scope'] ) continue;
+        $source = $slot['source'];
+        $current = source_item( $source['type'], $source['id'] );
+        if ( $current ) $slots[ $key ]['urls'][0] = $current['url'];
+    }
     $items = $is_slot ? $slots : $events;
     $id = absint( $_GET['edit'] ?? 0 );
     $editing = isset( $_GET['edit'] ) && in_array( $page, [ 'schedulekit-slots', 'schedulekit-campaigns' ], true );
@@ -132,7 +139,8 @@ function screen() {
         if ( $slots ) {
             echo '<section class="sk-cache"><label for="sk-cache-url">' . esc_html__( '訪客頁面快取檢測', 'schedulekit' ) . '</label>';
             echo '<select id="sk-cache-url">';
-            foreach ( array_unique( array_merge( ...array_column( $slots, 'urls' ) ) ) as $url ) {
+            $public_urls = array_map( static fn( $slot ) => 'instances' === $slot['scope'] ? [ home_url( '/' ) ] : $slot['urls'], $slots );
+            foreach ( array_unique( array_merge( ...array_values( $public_urls ) ) ) as $url ) {
                 echo '<option value="' . esc_attr( $url ) . '">' . esc_html( $url ) . '</option>';
             }
             echo '</select>';
@@ -270,11 +278,35 @@ function frame() {
     echo '<div class="sk-scroll"><iframe title="' . esc_attr__( '網站前台', 'schedulekit' ) . '" data-sk-frame></iframe></div>';
 }
 
+function source_picker( array $record, bool $slot ) {
+    $types = source_types( $slot );
+    $source = $record['source'] ?? null;
+    $value = $slot ? ( $record['urls'][0] ?? home_url( '/' ) ) : ( $record['link'] ?? '' );
+    $type = $source['type'] ?? ( $slot && ! $record ? 'home' : ( $value ? 'custom' : 'page' ) );
+    $item = $source && isset( $types[ $type ] ) ? source_item( $type, $source['id'] ) : null;
+    if ( $source && ! $item ) $type = 'custom';
+    $value = $item['url'] ?? $value;
+    echo '<div class="sk-source">';
+    dropdown( 'source_type', $types, $type, $slot ? __( '版位來源', 'schedulekit' ) : __( '活動頁面（選填）', 'schedulekit' ) );
+    input( 'source_id', $item['id'] ?? 0, '', 'hidden' );
+    echo '<div class="sk-search" hidden><label for="sk-query">' . esc_html__( '搜尋內容', 'schedulekit' ) . '</label>';
+    echo '<input id="sk-query" type="search" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="sk-results" aria-expanded="false" placeholder="' . esc_attr__( '輸入名稱或 ID', 'schedulekit' ) . '" value="' . esc_attr( $item['title'] ?? '' ) . '">';
+    echo '<div id="sk-results" role="listbox" hidden></div><span class="description" role="status"></span></div>';
+    echo '<div class="sk-address">';
+    if ( $slot ) {
+        input( 'target', $value, __( '自訂網址', 'schedulekit' ), 'url', true );
+    } else {
+        input( 'link', $value, __( '活動共用連結（選填）', 'schedulekit' ) );
+    }
+    echo '</div></div>';
+}
+
 function slot_form( $slot ) {
-    input( 'target', $slot['urls'][0] ?? home_url( '/' ), __( '目標頁面', 'schedulekit' ), 'url', true );
     dropdown( 'device', devices(), $slot['device'] ?? 'all', __( '適用裝置', 'schedulekit' ) );
+    source_picker( $slot, true );
+    echo '<div class="sk-scope"><p id="sk-scope-hint"></p><details><summary>' . esc_html__( '進階範圍設定', 'schedulekit' ) . '</summary>';
     dropdown( 'scope', scopes(), $slot['scope'] ?? 'single', __( '生效範圍', 'schedulekit' ) );
-    echo '<label id="sk-more">' . esc_html__( '其他頁面（每行一個網址）', 'schedulekit' ) . '<textarea name="more">' . esc_textarea( implode( "\n", array_slice( $slot['urls'] ?? [], 1 ) ) ) . '</textarea></label></section>';
+    echo '<label id="sk-more">' . esc_html__( '其他頁面（每行一個網址）', 'schedulekit' ) . '<textarea name="more">' . esc_textarea( implode( "\n", array_slice( $slot['urls'] ?? [], 1 ) ) ) . '</textarea></label></details></div></section>';
     echo '<section><div class="sk-tools">';
     button( __( '開啟視覺化選取器', 'schedulekit' ), 'open', true );
     echo '<span id="sk-status" aria-live="polite">' . esc_html__( '尚未驗證', 'schedulekit' ) . '</span></div>';
@@ -311,13 +343,8 @@ function campaign_form( $item, $slots, $events, $id ) {
     $minute = intdiv( time(), 60 ) * 60;
     input( 'start', local_time( $item['start'] ?? $minute ), __( '開始時間', 'schedulekit' ), 'datetime-local', true );
     input( 'end', local_time( $item['end'] ?? $minute + DAY_IN_SECONDS ), __( '結束時間', 'schedulekit' ), 'datetime-local', true );
-    $pages = [ '' => __( '選擇站內頁面（選填）', 'schedulekit' ) ];
-    foreach ( get_pages( [ 'post_status' => 'publish', 'sort_column' => 'post_title' ] ) as $page ) {
-        $pages[ get_permalink( $page ) ] = $page->post_title;
-    }
-    dropdown( 'campaign_page', $pages, $item['link'] ?? '', __( '活動頁面', 'schedulekit' ) );
-    input( 'link', $item['link'] ?? '', __( '活動共用連結（選填）', 'schedulekit' ) );
     input( 'priority', $item['priority'] ?? 10, __( '優先順序', 'schedulekit' ), 'number', true );
+    source_picker( $item, false );
     echo '<label>' . esc_html__( '內部備註', 'schedulekit' ) . '<textarea name="notes">' . esc_textarea( $item['notes'] ?? '' ) . '</textarea></label></section>';
     echo '<h2>' . esc_html__( '活動版位', 'schedulekit' ) . '</h2><p>' . esc_html__( '版位專用連結優先。留空時使用活動共用連結，兩處都留空則保留頁面原有連結。', 'schedulekit' ) . '</p>';
     if ( ! $slots ) link_to( __( '請先新增版位', 'schedulekit' ), 'schedulekit-slots', [ 'edit' => 0 ], 'button' );

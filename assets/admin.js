@@ -85,7 +85,6 @@
         }
         if (editor) {
             const shared = field('link');
-            const page = field('campaign_page');
             function showLinks() {
                 const common = shared.value.trim();
                 for (const box of form.querySelectorAll('.sk-links [data-field=link]')) {
@@ -97,8 +96,7 @@
                         : labels.originalLink;
                 }
             }
-            page.onchange = () => { shared.value = page.value; showLinks(); };
-            shared.oninput = () => { page.value = ''; showLinks(); };
+            shared.oninput = showLinks;
             for (const link of form.querySelectorAll('.sk-links input[type=text]')) link.oninput = showLinks;
             showLinks();
             form.addEventListener('input', () => {
@@ -227,9 +225,12 @@
     let parts = {};
     const original = {selector: selector.value, tag: field('tag').value, kind: field('kind').value, fields: fields.map(box => box.checked)};
 
+    function rootFor(el) {
+        return field('scope').value === 'instances' ? api.sourceRoot(el, field('source_id').value) : doc;
+    }
     function unique(el, css) {
-        const nodes = doc.querySelectorAll(css);
-        return nodes.length === 1 && nodes[0] === el;
+        const nodes = rootFor(el)?.querySelectorAll(css);
+        return nodes?.length === 1 && nodes[0] === el;
     }
     const transient = /^(?:active|current|is-|has-|lazy|loaded|animated|swiper-|slick-|wd-active|menu-item-\d+$|post-\d+$|wp-image-|elementor-(?:widget|element$)|[a-f0-9]{12,}|\d)/i;
     function candidates(el) {
@@ -260,7 +261,8 @@
         }
         for (const css of list) if (unique(el, css)) return css;
         let path = '', structural = '';
-        for (let node = el; node && node !== doc.body; node = node.parentElement) {
+        const root = rootFor(el);
+        for (let node = el; node && node !== doc.body && node !== root; node = node.parentElement) {
             const anchors = candidates(node.parentElement);
             for (const anchor of anchors) {
                 for (const part of [node.localName, ...candidates(node)]) {
@@ -274,7 +276,7 @@
             const stable = anchors.find(anchor => unique(node.parentElement, anchor));
             if (stable) return stable + structural;
         }
-        return 'body' + structural;
+        return (root === doc ? 'body' : ':scope') + structural;
     }
 
     function sync() {
@@ -306,13 +308,19 @@
 
     function choose(el, auto = true) {
         if (!el || el === doc.body || !doc.body.contains(el) || el.closest('#wpadminbar,script,style,noscript,iframe')) return;
+        const root = rootFor(el);
+        if (!root || root === el) {
+            clear();
+            status.textContent = labels.outside;
+            return;
+        }
         if (auto) selector.value = generate(el) || '';
         if (!selector.value || !unique(el, selector.value)) {
             clear();
             status.textContent = labels.multiple;
             return;
         }
-        const issue = api.bindingIssue(el, selector.value);
+        const issue = api.bindingIssue(el, selector.value, root);
         if (issue) {
             clear();
             status.textContent = labels[issue];
@@ -353,7 +361,10 @@
         clear();
         if (!doc || !selector.value) return;
         let found;
-        try { found = doc.querySelectorAll(selector.value); }
+        const root = field('scope').value === 'instances'
+            ? doc.querySelector('[data-elementor-id="' + field('source_id').value + '"]') : doc;
+        if (!root) { status.textContent = labels.outside; return; }
+        try { found = root.querySelectorAll(selector.value); }
         catch { status.textContent = labels.invalid; return; }
         if (found.length !== 1) {
             status.textContent = (found.length ? labels.multiple : labels.missing) + ' · ' + labels.matches + ' ' + found.length;
@@ -377,6 +388,10 @@
         if (overlay) highlight(interacting ? null : selected);
     }
     function open() {
+        if (!field('target').reportValidity() || !field('target').value) {
+            $('#sk-query')?.reportValidity();
+            return;
+        }
         picker.hidden = false;
         picker.classList.add('sk-full');
         $('#sk-side').append(status, controls);
@@ -410,7 +425,7 @@
     selector.oninput = clear;
     field('kind').onchange = () => { if (selected) choose(selected, false); };
     field('device').onchange = () => viewport(widths[field('device').value] ? field('device').value : 'desktop');
-    field('target').oninput = () => { clear(); doc = null; url = null; };
+    field('target').oninput = () => { clear(); doc = null; url = null; selector.value = ''; };
     frame.onload = () => {
         if (!url) return;
         doc = frame.contentDocument;
