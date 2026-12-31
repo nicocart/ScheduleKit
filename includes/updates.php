@@ -66,6 +66,7 @@ add_filter( 'plugins_api', function ( $result, $action, $args ) {
     $url = $offer->url ?? REPOSITORY . '/releases';
     return (object) [
         'name' => 'ScheduleKit', 'slug' => 'schedulekit', 'external' => true,
+        'author' => get_file_data( PLUGIN_FILE, [ 'author' => 'Author' ] )['author'],
         'version' => $offer->new_version ?? version(), 'homepage' => REPOSITORY,
         'download_link' => $offer->package ?? '',
         'sections' => [

@@ -4,7 +4,8 @@
  * Plugin URI: https://github.com/nicocart/ScheduleKit
  * Update URI: https://github.com/nicocart/ScheduleKit
  * Description: 視覺化綁定網站版位，依網站時區自動切換活動素材。
- * Version: 1.0.0-rc.6
+ * Version: 1.0.0
+ * Author: 竹子wp
  * Requires at least: 6.3
  * Requires PHP: 8.0
  * Text Domain: schedulekit

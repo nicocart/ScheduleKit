@@ -1,14 +1,16 @@
 # ScheduleKit
 
+由竹子wp开发。
+
 在 WordPress 前台选取已有元素，运营人员可在「活動排程」中设置多版位活动。默认界面为繁体中文。需要 WordPress 6.3+、PHP 8.0+、可用的 REST API 和支持现代 JavaScript 的浏览器。
 
 ## 下载与更新
 
 **[下载最新版 WordPress 安装包](https://github.com/nicocart/ScheduleKit/releases/latest)** · [历史版本](https://github.com/nicocart/ScheduleKit/releases)
 
-手动安装与自动更新使用同一个带版本号的文件，例如 `schedulekit-1.0.0-rc.5.zip`。RC2 可先更新到 RC3，再检查更新，或直接手动上传最新版。
+手动安装与自动更新使用同一个带版本号的文件，例如 `schedulekit-1.0.0.zip`。RC3 至 RC6 可直接更新至正式版。RC2 可先更新到 RC3，再检查更新，或直接手动上传最新版。
 
-首个正式版发布前，仓库首页的 Latest 指向最新候选版。正式版发布后，后续候选版会标为 Pre-release，保留正式版下载入口。请使用上方安装包，GitHub 自动生成的 Source code 压缩包包含开发文件。
+仓库首页的 Latest 指向最新正式版，后续候选版标为 Pre-release。请使用上方安装包，GitHub 自动生成的 Source code 压缩包包含开发文件。
 
 首次安装或从 1.0.0-rc.1 升级时，需要在 WordPress 后台手动上传一次。旧版用户选择替换当前版本即可保留版位和排程。自 RC2 起，启用插件后，WordPress 会在常规更新检查时向 GitHub 查询新版，无需令牌。可在「插件 → 已安装的插件」点击更新或启用自动更新。服务器需能访问 api.github.com、github.com 和 GitHub 发布附件的下载域名。安装前自动核对 GitHub 返回的 SHA-256。
 
