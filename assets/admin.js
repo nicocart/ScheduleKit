@@ -268,12 +268,7 @@
         const allowed = {text: !!parts.text, link: !!parts.link, visibility: true,
             image: kind === 'background' || (kind === 'image' && !!parts.img),
             position: kind === 'background', alt: kind === 'image' && !!parts.img};
-        for (const box of fields) {
-            box.disabled = !allowed[box.value];
-            const area = $('[data-field="' + box.value + '"]');
-            area.hidden = box.disabled || !box.checked;
-        }
-        $('.sk-asset').hidden = field('custom').value !== '1';
+        for (const box of fields) box.disabled = !allowed[box.value];
     }
     form.addEventListener('change', sync);
     sync();

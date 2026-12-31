@@ -24,7 +24,7 @@ $slot = [
     'name' => 'Hero placement',
     'state' => 'live', 'kind' => 'element', 'tag' => 'a', 'selector' => '#cta',
     'device' => 'all', 'scope' => 'site', 'urls' => [ 'private sample page' ],
-    'fields' => [ 'text', 'link' ], 'default' => [],
+    'fields' => [ 'text', 'link' ],
 ];
 $event = [
     'state' => 'live', 'name' => 'Staff only', 'notes' => 'Internal',
@@ -48,8 +48,17 @@ foreach ( [ 10 => 'Main', 12 => 'Tie', 16 => 'Flash', 20 => 'Tie', 23 => 'Main' 
 expect( ScheduleKit\snapshot( $schedule, 30 )['slots'], [] );
 expect( ScheduleKit\snapshot( $schedule, 16, true )['names'], [ 'Staff only' ] );
 expect( ScheduleKit\snapshot( $schedule, 16, true )['slots'][0]['name'], 'Hero placement' );
+// RC4 could keep the same artwork in the saved slot and in the precompiled option.
+$legacy = $schedule;
+$legacy[1]['default'] = [ 'image' => '/campaign.webp' ];
+expect( ScheduleKit\snapshot( $legacy, 30 )['slots'], [] );
+expect( ScheduleKit\snapshot( $legacy, 30, true )['slots'], [] );
+$legacy[1]['events'] = [];
+expect( ScheduleKit\snapshot( $legacy, 15 )['slots'], [] );
 $slot['default'] = [ 'text' => 'Regular' ];
-expect( ScheduleKit\snapshot( ScheduleKit\compile_schedule( [ 1 => $slot ], $campaigns ), 31 )['slots'][0]['asset'], $slot['default'] );
+$paused = ScheduleKit\compile_schedule( [ 1 => $slot ], [ 1 => [ 'state' => 'paused' ] + $event ] );
+expect( array_key_exists( 'default', $paused[1] ), false );
+expect( ScheduleKit\snapshot( $paused, 15 )['slots'], [] );
 $slot['state'] = 'paused';
 expect( ScheduleKit\compile_schedule( [ 1 => $slot ], $campaigns ), [] );
 

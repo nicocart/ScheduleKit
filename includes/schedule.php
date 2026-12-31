@@ -21,11 +21,10 @@ function snapshot( array $schedule, float $now, bool $preview = false ): array {
                 $winner = $event;
             }
         }
-        $asset = $winner['asset'] ?? $slot['default'];
-        if ( $asset ) {
+        if ( ! empty( $winner['asset'] ) ) {
             $target = $slot['target'];
             if ( $preview ) $target['name'] = $slot['name'];
-            $current[] = $target + [ 'asset' => $asset, 'until' => $winner['end'] ?? null ];
+            $current[] = $target + [ 'asset' => $winner['asset'], 'until' => $winner['end'] ];
         }
         if ( $preview && $winner ) {
             $names[ $winner['id'] ] = $winner['name'];
@@ -85,7 +84,6 @@ function compile_schedule( array $slots, array $campaigns ): array {
             'name' => $slot['name'],
             'target' => $target,
             'events' => [],
-            'default' => material( $slot['default'], $slot, '' ),
         ];
     }
     foreach ( $campaigns as $id => $campaign ) {

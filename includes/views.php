@@ -226,7 +226,7 @@ function asset_form( $prefix, $values, $allowed, $original ) {
                 echo '<div><strong>' . esc_html__( '原始圖片（綁定時）', 'schedulekit' ) . '</strong><img class="sk-original" alt="" src="' . esc_url( $original['image'] ) . '"></div>';
             }
             $source = $value ? wp_get_attachment_image_url( $value, 'medium' ) : '';
-            echo '<div><strong>' . esc_html( 'default' === $prefix ? __( '預設圖片', 'schedulekit' ) : __( '活動圖片', 'schedulekit' ) ) . '</strong>';
+            echo '<div><strong>' . esc_html__( '活動圖片', 'schedulekit' ) . '</strong>';
             echo '<button type="button" data-do="media" class="sk-upload"><img class="sk-media" alt="" ' . ( $source ? 'src="' . esc_url( $source ) . '"' : 'hidden' ) . '><span>' . esc_html__( '＋ 選擇圖片', 'schedulekit' ) . '</span></button>';
             button( __( '移除', 'schedulekit' ), 'remove' );
             echo '</div></div><small>' . ( $width ? esc_html( sprintf( __( '版位尺寸 %1$d × %2$d px', 'schedulekit' ), $width, $height ) ) : '' ) . '</small> <span class="sk-warning"></span>';
@@ -287,9 +287,7 @@ function slot_form( $slot ) {
     }
     echo '<div class="sk-confirm">';
     button( __( '確認選取並返回', 'schedulekit' ), 'confirm', true );
-    echo '</div></div></section><section><h2>' . esc_html__( '沒有活動時', 'schedulekit' ) . '</h2>';
-    dropdown( 'custom', [ 0 => __( '跟隨原始頁面', 'schedulekit' ), 1 => __( '指定預設素材', 'schedulekit' ) ], (int) ! empty( $slot['default'] ) );
-    asset_form( 'default', $slot['default'] ?? [], array_keys( fields() ), $slot['original'] ?? [] );
+    echo '</div></div><p class="description">' . esc_html__( '活動暫停或結束後，若沒有其他活動接續，版位會自動恢復頁面原有內容。', 'schedulekit' ) . '</p>';
     echo '</section><div class="sk-bar">';
     button( __( '儲存版位', 'schedulekit' ), $slot['state'] ?? 'live', true, true );
     echo '</div>';

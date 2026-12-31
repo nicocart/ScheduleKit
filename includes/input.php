@@ -106,8 +106,7 @@ function read_slot( array $data, array $slots, int $id ): array {
         'text' => sanitize_text_field( $data['original_text'] ),
         'width' => absint( $data['width'] ), 'height' => absint( $data['height'] ),
     ];
-    $default = ! empty( $data['custom'] ) ? read_asset( $data['default'] ?? [], $fields ) : [];
-    return compact( 'kind', 'fields', 'selector', 'tag', 'device', 'scope', 'urls', 'original', 'default' );
+    return compact( 'kind', 'fields', 'selector', 'tag', 'device', 'scope', 'urls', 'original' );
 }
 
 function read_campaign( array $data, array $slots ): array {

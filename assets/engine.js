@@ -204,7 +204,7 @@
     window.ScheduleKit = {renderer, inspect, bindingIssue};
     if (!window.scheduleKitEndpoint || window.frameElement?.hasAttribute('data-sk-frame')) return;
 
-    let view, timer, request, offset = 0, next;
+    let view, timer, request, offset = 0, next, changed = false;
     const clock = () => (performance.now() + offset) / 1000;
     const ready = document.readyState === 'loading'
         ? new Promise(resolve => document.addEventListener('DOMContentLoaded', resolve, {once: true}))
@@ -219,11 +219,12 @@
                 next = null;
             }
             refresh();
-        }, Math.min(Math.ceil(delay), 60000));
+        }, changed ? 0 : Math.min(Math.ceil(delay), 60000));
     }
 
     async function refresh() {
         if (request) return;
+        changed = false;
         request = new AbortController();
         const timeout = setTimeout(() => request.abort(), 8000);
         try {
@@ -246,6 +247,7 @@
             // The server timestamp is taken after WordPress boots, just before sending.
             offset = data.now * 1000 - received;
             await ready;
+            if (changed) return;
             view ||= renderer(document, slot => paint?.release(slot.selector));
             next = data.next;
             view.update(data.slots.filter(slot => !slot.until || slot.until > clock()));
@@ -257,6 +259,13 @@
             request = null;
             plan();
         }
+    }
+    if ('BroadcastChannel' in window) {
+        const changes = new BroadcastChannel('schedulekit-live');
+        changes.onmessage = () => {
+            changed = true;
+            refresh();
+        };
     }
     window.addEventListener('pageshow', event => { if (event.persisted) refresh(); });
     window.addEventListener('focus', refresh);

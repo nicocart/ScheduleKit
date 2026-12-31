@@ -48,6 +48,46 @@ test('Cached Elementor background waits for the scheduled image and recovers on 
     }
 });
 
+test('Pause and expiry remove the override without reloading or restoring a saved image', async t => {
+    const browser = await chromium.launch();
+    t.after(() => browser.close());
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    const admin = await context.newPage();
+    let state = 'active';
+    await page.context().route('https://shop.test/**', route => {
+        const path = new URL(route.request().url()).pathname;
+        if (path === '/live') {
+            const now = Date.now() / 1000;
+            const next = state === 'ending' ? now + 0.6 : null;
+            const slot = {tag:'div', selector:'#sample-banner', scope:'site', device:'all', kind:'background',
+                asset:{image:'https://shop.test/campaign.webp'}, until:next || now + 60};
+            const slots = state === 'paused' ? [] : [slot];
+            if (next) state = 'paused';
+            return route.fulfill({json:{now, next, slots}});
+        }
+        if (path.endsWith('.webp')) return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"/>'});
+        return route.fulfill({contentType:'text/html',body:'<style>#sample-banner{background-image:url(/original.webp)}</style><div id="sample-banner"></div>'});
+    });
+    await admin.goto('https://shop.test/admin');
+    await admin.evaluate(() => { window.skCache = {saved:true}; });
+    await page.goto('https://shop.test/');
+    await page.evaluate(() => {window.scheduleKitEndpoint='/live';});
+    const bg = name => page.waitForFunction(name => getComputedStyle(document.querySelector('#sample-banner')).backgroundImage.includes(name),name,{timeout:3500});
+    const notify = () => admin.addScriptTag({path:path.resolve(__dirname,'../assets/cache-check.js')});
+    await page.addScriptTag({path:path.resolve(__dirname,'../assets/engine.js')});
+    await bg('campaign.webp');
+    state = 'paused';
+    await notify();
+    await bg('original.webp');
+    await page.addStyleTag({content:'#sample-banner{background-image:url(/new-original.webp)}'});
+    state = 'ending';
+    await notify();
+    await bg('campaign.webp');
+    await bg('new-original.webp');
+    assert.equal(await page.locator('#sample-banner').evaluate(el=>el.style.backgroundImage), '');
+});
+
 test('Cache check reads the anonymous URL and does not execute the returned page', async t => {
     const browser = await chromium.launch();
     t.after(() => browser.close());
@@ -92,7 +132,7 @@ test('Elementor picker and renderer keep images and buttons scoped to the select
     t.after(() => browser.close());
     const page = await browser.newPage();
     page.setDefaultTimeout(4000);
-    const fields = 'id device scope kind custom selector verified tag original_image original_text original_link width height'.split(' ');
+    const fields = 'id device scope kind selector verified tag original_image original_text original_link width height'.split(' ');
     const buttons = 'desktop tablet mobile open exit confirm mode again cancel parent child verify'.split(' ');
     const widget = id => `<div class="elementor-element elementor-element-${id}" data-id="${id}">
         <a href="/photo"><img class="attachment-full size-full" width="80" height="50" alt="Photo"></a>
@@ -103,7 +143,7 @@ test('Elementor picker and renderer keep images and buttons scoped to the select
             ${fields.map(k => `<input name="${k}">`).join('')}
             ${buttons.map(k => `<button type="button" data-do="${k}">${k}</button>`).join('')}
             <input name="target" value="/store"><input type="checkbox" name="fields[]" value="visibility">
-            <div class="sk-asset"><div data-field="visibility"></div></div><div id="sk-more"></div>
+            <div id="sk-more"></div>
             <div id="sk-status"></div><div id="sk-controls"></div><div id="sk-picker">
             <div id="sk-side"></div><div id="sk-detail"></div><div id="sk-info"></div><div id="sk-weak"></div>
             <iframe data-sk-frame></iframe></div></form></main>`

@@ -47,7 +47,7 @@ add_action( 'admin_enqueue_scripts', function ( $hook ) {
     $base = plugin_dir_url( __DIR__ ) . 'assets/';
     wp_enqueue_style( 'schedulekit', $base . 'admin.css', [], version() );
     if ( isset( $_GET['edit'] ) || 'schedulekit-preview' === ( $_GET['page'] ?? '' ) ) {
-        if ( isset( $_GET['edit'] ) ) {
+        if ( isset( $_GET['edit'] ) && 'schedulekit-campaigns' === $_GET['page'] ) {
             wp_enqueue_media();
         }
         engine();
@@ -62,7 +62,7 @@ add_action( 'admin_enqueue_scripts', function ( $hook ) {
             'size' => __( '與版位尺寸不同，請確認裁切效果。', 'schedulekit' ),
             'page' => __( '請確認為可嵌入的本站前台頁面，且與後台同源。', 'schedulekit' ),
             'pick' => __( '點選模式', 'schedulekit' ), 'interact' => __( '正常互動', 'schedulekit' ),
-            'none' => __( '原始內容或指定預設素材', 'schedulekit' ),
+            'none' => __( '顯示原始頁面內容', 'schedulekit' ),
             'error' => __( '預覽讀取失敗，請重新整理。', 'schedulekit' ),
             'overlap' => __( '排程重疊，請確認優先順序', 'schedulekit' ),
             'emptyImage' => __( '請選擇活動圖片，或取消勾選這個版位。', 'schedulekit' ),
@@ -76,6 +76,7 @@ add_action( 'admin_enqueue_scripts', function ( $hook ) {
         wp_enqueue_script( 'schedulekit-cache', $base . 'cache-check.js', [], version(), true );
         wp_localize_script( 'schedulekit-cache', 'skCache', [
             'version' => version(),
+            'saved' => isset( $_GET['saved'] ),
             'checking' => __( '正在讀取訪客頁面…', 'schedulekit' ),
             'missing' => __( '找不到排程腳本或介面設定。請先清除該頁的網站快取，再清除 CDN 快取後重測。', 'schedulekit' ),
             'old' => __( '頁面仍引用舊版腳本，請更新該頁快取。', 'schedulekit' ),

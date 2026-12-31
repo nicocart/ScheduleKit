@@ -1,5 +1,10 @@
 (() => {
     'use strict';
+    if (window.skCache.saved && 'BroadcastChannel' in window) {
+        const changes = new BroadcastChannel('schedulekit-live');
+        changes.postMessage('refresh');
+        changes.close();
+    }
     const box = document.querySelector('.sk-cache');
     if (!box) return;
     const url = box.querySelector('select');
