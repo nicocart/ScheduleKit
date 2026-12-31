@@ -71,6 +71,9 @@ add_action( 'admin_enqueue_scripts', function ( $hook ) {
             'saveError' => __( '未能確認儲存結果，請先查看活動列表。', 'schedulekit' ),
             'changeImage' => __( '更換圖片', 'schedulekit' ),
             'chooseImage' => __( '＋ 選擇圖片', 'schedulekit' ),
+            'slotLink' => __( '本次使用版位專用連結', 'schedulekit' ),
+            'sharedLink' => __( '本次使用活動共用連結', 'schedulekit' ),
+            'originalLink' => __( '本次保留頁面目前的連結與開啟方式', 'schedulekit' ),
         ] );
     } elseif ( in_array( $_GET['page'] ?? '', [ 'schedulekit', 'schedulekit-campaigns', 'schedulekit-slots' ], true ) ) {
         wp_enqueue_script( 'schedulekit-cache', $base . 'cache-check.js', [], version(), true );

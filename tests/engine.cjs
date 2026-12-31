@@ -127,6 +127,39 @@ test('Cache check reads the anonymous URL and does not execute the returned page
     assert.equal(await page.evaluate(() => window.scheduleKitEndpoint), undefined);
 });
 
+test('Campaign link hints follow the saved value, page choice, overrides and clearing', async t => {
+    const browser = await chromium.launch();
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    const buttons = 'desktop tablet mobile exit preview simulate before during after'.split(' ');
+    await page.setContent(`<main class="sk"><form>
+        <input name="start"><input name="link" value="/saved/">
+        <select name="campaign_page"><option value=""></option><option value="/page/">Page</option></select>
+        <div class="sk-links"><a href="/original/">Original</a><div data-field="link">
+          <input type="text" name="assets[1][link]"><input type="checkbox">
+        </div><output></output></div>
+        <div id="sk-sim"><iframe></iframe></div>
+        ${buttons.map(k=>`<button type="button" data-do="${k}">${k}</button>`).join('')}
+    </form></main>`);
+    await page.evaluate(() => {window.skLabels = {sharedLink:'Shared',slotLink:'Slot',originalLink:'Original'};});
+    await page.addScriptTag({path:path.resolve(__dirname,'../assets/admin.js')});
+    const hint = () => page.textContent('.sk-links output');
+    const own = page.locator('.sk-links input[type=text]');
+    const shared = page.locator('[name=link]');
+    assert.equal(await hint(),'Shared · /saved/');
+    await page.selectOption('select','/page/');
+    assert.equal(await hint(),'Shared · /page/');
+    await own.fill('/slot/?a=1&b=2');
+    await shared.fill('/other/');
+    assert.equal(await hint(),'Slot · /slot/?a=1&b=2');
+    await own.fill('');
+    assert.equal(await hint(),'Shared · /other/');
+    await shared.fill('');
+    assert.equal(await hint(),'Original');
+    assert(await page.locator('input[type=checkbox]').isDisabled());
+    assert.equal(await page.locator('.sk-links a').getAttribute('href'),'/original/');
+});
+
 test('Elementor picker and renderer keep images and buttons scoped to the selected widget', async t => {
     const browser = await chromium.launch();
     t.after(() => browser.close());
@@ -159,6 +192,7 @@ test('Elementor picker and renderer keep images and buttons scoped to the select
     for (const part of ['img', '.elementor-button-text', '.elementor-button']) {
         await frame.locator(part).evaluate(el => el.click());
         assert.equal(await selector.inputValue(), '.elementor-element-a8be716 ' + part);
+        assert.equal(await page.inputValue('[name=original_link]'), 'https://shop.test' + (part === 'img' ? '/photo' : '/shop'));
     }
     await selector.fill('.elementor-button');
     await page.click('[data-do=verify]');

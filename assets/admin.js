@@ -84,8 +84,23 @@
             return !error;
         }
         if (editor) {
-            field('campaign_page').onchange = () => { field('link').value = field('campaign_page').value; };
-            field('link').oninput = () => { field('campaign_page').value = ''; };
+            const shared = field('link');
+            const page = field('campaign_page');
+            function showLinks() {
+                const common = shared.value.trim();
+                for (const box of form.querySelectorAll('.sk-links [data-field=link]')) {
+                    const own = box.querySelector('input[type=text]').value.trim();
+                    const destination = own || common;
+                    box.querySelector('input[type=checkbox]').disabled = !destination;
+                    box.parentElement.querySelector('output').textContent = destination
+                        ? (own ? labels.slotLink : labels.sharedLink) + ' · ' + destination
+                        : labels.originalLink;
+                }
+            }
+            page.onchange = () => { shared.value = page.value; showLinks(); };
+            shared.oninput = () => { page.value = ''; showLinks(); };
+            for (const link of form.querySelectorAll('.sk-links input[type=text]')) link.oninput = showLinks;
+            showLinks();
             form.addEventListener('input', () => {
                 for (const error of form.querySelectorAll('.sk-error:not(:empty)')) error.textContent = '';
             });

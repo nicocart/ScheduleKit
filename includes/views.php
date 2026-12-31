@@ -215,7 +215,7 @@ function asset_form( $prefix, $values, $allowed, $original ) {
     $height = $original['height'] ?? 0;
     echo '<div class="sk-grid sk-asset" data-width="' . (int) $width . '" data-height="' . (int) $height . '">';
     foreach ( fields() as $field => $caption ) {
-        if ( ! in_array( $field, $allowed, true ) ) continue;
+        if ( 'link' === $field || ! in_array( $field, $allowed, true ) ) continue;
         $name = $prefix . '[' . $field . ']';
         $value = $values[ $field ] ?? '';
         echo '<div data-field="' . esc_attr( $field ) . '">';
@@ -236,12 +236,26 @@ function asset_form( $prefix, $values, $allowed, $original ) {
             dropdown( $name, [ '' => '—', 'center' => __( '置中', 'schedulekit' ), 'top' => __( '上', 'schedulekit' ), 'bottom' => __( '下', 'schedulekit' ), 'left' => __( '左', 'schedulekit' ), 'right' => __( '右', 'schedulekit' ) ], $value, $caption );
         } else {
             input( $name, $value, $caption );
-            if ( 'link' === $field ) {
-                echo '<label><input type="checkbox" name="' . esc_attr( $prefix ) . '[blank]" value="1" ' . checked( ! empty( $values['blank'] ), true, false ) . '>' . esc_html__( '新視窗開啟', 'schedulekit' ) . '</label>';
-            }
         }
         echo '</div>';
     }
+    $original_url = esc_url( $original['link'], [ 'http', 'https' ] );
+    echo '<div class="sk-links"><div><strong>' . esc_html__( '原始連結（綁定時）', 'schedulekit' ) . '</strong>';
+    if ( $original_url ) {
+        echo '<a href="' . $original_url . '" target="_blank" rel="noopener noreferrer">' . esc_html( $original['link'] ) . '</a>';
+    } else {
+        echo '<span>' . esc_html__( '綁定時未偵測到連結', 'schedulekit' ) . '</span>';
+    }
+    echo '</div>';
+    if ( in_array( 'link', $allowed, true ) ) {
+        echo '<div data-field="link">';
+        input( $prefix . '[link]', $values['link'] ?? '', __( '版位專用連結（選填）', 'schedulekit' ) );
+        echo '<label><input type="checkbox" name="' . esc_attr( $prefix ) . '[blank]" value="1" ' . checked( ! empty( $values['blank'] ), true, false ) . '>' . esc_html__( '新視窗開啟', 'schedulekit' ) . '</label></div>';
+        echo '<output aria-live="polite"></output>';
+    } else {
+        echo '<p class="description">' . esc_html__( '此版位未開放更換連結，活動共用連結不會套用。', 'schedulekit' ) . '</p>';
+    }
+    echo '</div>';
     echo '</div>';
 }
 
@@ -302,10 +316,10 @@ function campaign_form( $item, $slots, $events, $id ) {
         $pages[ get_permalink( $page ) ] = $page->post_title;
     }
     dropdown( 'campaign_page', $pages, $item['link'] ?? '', __( '活動頁面', 'schedulekit' ) );
-    input( 'link', $item['link'] ?? '', __( '預設跳轉連結（也可直接填寫）', 'schedulekit' ) );
+    input( 'link', $item['link'] ?? '', __( '活動共用連結（選填）', 'schedulekit' ) );
     input( 'priority', $item['priority'] ?? 10, __( '優先順序', 'schedulekit' ), 'number', true );
     echo '<label>' . esc_html__( '內部備註', 'schedulekit' ) . '<textarea name="notes">' . esc_textarea( $item['notes'] ?? '' ) . '</textarea></label></section>';
-    echo '<h2>' . esc_html__( '活動版位', 'schedulekit' ) . '</h2><p>' . esc_html__( '只換圖片時，連結留空即可。允許更換連結的版位可只填連結，留空則沿用活動的預設連結。', 'schedulekit' ) . '</p>';
+    echo '<h2>' . esc_html__( '活動版位', 'schedulekit' ) . '</h2><p>' . esc_html__( '版位專用連結優先。留空時使用活動共用連結，兩處都留空則保留頁面原有連結。', 'schedulekit' ) . '</p>';
     if ( ! $slots ) link_to( __( '請先新增版位', 'schedulekit' ), 'schedulekit-slots', [ 'edit' => 0 ], 'button' );
     foreach ( $slots as $key => $slot ) {
         $asset = $item['assets'][ $key ] ?? null;
