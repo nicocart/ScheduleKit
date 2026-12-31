@@ -20,8 +20,7 @@ jobs:
           for file in schedulekit.php includes/*.php tests/*.php; do php -l "$file"; done
           php tests/schedule.php
           php tests/updates.php
-          node --check assets/admin.js
-          node --check assets/engine.js
+          for file in assets/*.js; do node --check "$file"; done
       - name: Test in Chromium
         run: |
           npm install --no-save --no-audit --no-fund playwright@1.61.1
@@ -49,15 +48,12 @@ jobs:
           echo "file=$package" >> "$GITHUB_OUTPUT"
           git archive --format=zip --prefix=schedulekit/ --output="$package" HEAD schedulekit.php includes assets
           unzip -t "$package"
-          # RC2 and the permanent download link require the original asset name.
-          cp "$package" schedulekit.zip
-          sha256sum "$package" schedulekit.zip > checksums.txt
+          sha256sum "$package" > checksums.txt
       - uses: actions/upload-artifact@v7
         with:
           name: schedulekit-${{ steps.package.outputs.tag }}
           path: |
             ${{ steps.package.outputs.file }}
-            schedulekit.zip
             checksums.txt
       - name: Publish new versions only
         env:
@@ -74,8 +70,6 @@ jobs:
           if [[ "$TAG" == *-rc.* ]] && grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' <<< "$published"; then
             flags=(--prerelease)
           fi
-          gh release create "$TAG" "$PACKAGE" schedulekit.zip checksums.txt \
+          gh release create "$TAG" "$PACKAGE" checksums.txt \
             --target "$GITHUB_SHA" --title "ScheduleKit $TAG" "${flags[@]}" \
-            --notes "[下載 WordPress 安裝包 $PACKAGE](https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$PACKAGE)
-
-          schedulekit.zip 是相同內容的固定檔名，供舊版自動更新使用。只需安裝一份。" --generate-notes
+            --notes "[下載 WordPress 安裝包 $PACKAGE](https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$PACKAGE)" --generate-notes

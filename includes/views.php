@@ -129,6 +129,16 @@ function screen() {
         if ( 'schedulekit-campaigns' === $page && $events ) {
             $items = filter_campaigns( $events, $slots );
         }
+        if ( $slots ) {
+            echo '<section class="sk-cache"><label for="sk-cache-url">' . esc_html__( '訪客頁面快取檢測', 'schedulekit' ) . '</label>';
+            echo '<select id="sk-cache-url">';
+            foreach ( array_unique( array_merge( ...array_column( $slots, 'urls' ) ) ) as $url ) {
+                echo '<option value="' . esc_attr( $url ) . '">' . esc_html( $url ) . '</option>';
+            }
+            echo '</select>';
+            button( __( '檢測快取', 'schedulekit' ), 'cache' );
+            echo '<output aria-live="polite"></output></section>';
+        }
         listing( $is_slot, $items, $slots, $events );
     }
     echo '</div>';
@@ -211,14 +221,15 @@ function asset_form( $prefix, $values, $allowed, $original ) {
         echo '<div data-field="' . esc_attr( $field ) . '">';
         if ( 'image' === $field ) {
             input( $name, $value, '', 'hidden' );
+            echo '<div class="sk-images">';
             if ( ! empty( $original['image'] ) ) {
-                echo '<img class="sk-original" alt="' . esc_attr__( '綁定時圖片', 'schedulekit' ) . '" src="' . esc_url( $original['image'] ) . '">';
+                echo '<div><strong>' . esc_html__( '原始圖片（綁定時）', 'schedulekit' ) . '</strong><img class="sk-original" alt="" src="' . esc_url( $original['image'] ) . '"></div>';
             }
             $source = $value ? wp_get_attachment_image_url( $value, 'medium' ) : '';
-            echo '<img class="sk-media" alt="" ' . ( $source ? 'src="' . esc_url( $source ) . '"' : 'hidden' ) . '><div>';
-            button( __( '選取圖片', 'schedulekit' ), 'media' );
+            echo '<div><strong>' . esc_html( 'default' === $prefix ? __( '預設圖片', 'schedulekit' ) : __( '活動圖片', 'schedulekit' ) ) . '</strong>';
+            echo '<button type="button" data-do="media" class="sk-upload"><img class="sk-media" alt="" ' . ( $source ? 'src="' . esc_url( $source ) . '"' : 'hidden' ) . '><span>' . esc_html__( '＋ 選擇圖片', 'schedulekit' ) . '</span></button>';
             button( __( '移除', 'schedulekit' ), 'remove' );
-            echo '</div><small>' . ( $width ? esc_html( $width . ' × ' . $height . ' px' ) : '' ) . '</small> <span class="sk-warning"></span>';
+            echo '</div></div><small>' . ( $width ? esc_html( sprintf( __( '版位尺寸 %1$d × %2$d px', 'schedulekit' ), $width, $height ) ) : '' ) . '</small> <span class="sk-warning"></span>';
         } elseif ( 'visibility' === $field ) {
             dropdown( $name, [ '' => __( '保持原樣', 'schedulekit' ), 'show' => __( '顯示', 'schedulekit' ), 'hide' => __( '隱藏', 'schedulekit' ) ], $value, $caption );
         } elseif ( 'position' === $field ) {
@@ -260,9 +271,10 @@ function slot_form( $slot ) {
     frame();
     echo '<aside><strong id="sk-info"></strong><p id="sk-detail"></p><div id="sk-side"></div></aside></div></div>';
     echo '<div id="sk-controls">';
-    input( 'selector', $slot['selector'] ?? '', __( 'CSS 選取器（可手動修改）', 'schedulekit' ), 'text', true );
+    echo '<details><summary>' . esc_html__( '進階定位設定', 'schedulekit' ) . '</summary>';
+    input( 'selector', $slot['selector'] ?? '', __( 'CSS 選取器（可手動修改）', 'schedulekit' ) );
     button( __( '驗證選取器', 'schedulekit' ), 'verify' );
-    echo '<p class="sk-warning" id="sk-weak"></p>';
+    echo '</details><p class="sk-warning" id="sk-weak"></p>';
     input( 'verified', 0, '', 'hidden' );
     input( 'tag', $slot['tag'] ?? '', '', 'hidden' );
     foreach ( [ 'width', 'height', 'image', 'link', 'text' ] as $key ) {
@@ -287,10 +299,15 @@ function campaign_form( $item, $slots, $events, $id ) {
     $minute = intdiv( time(), 60 ) * 60;
     input( 'start', local_time( $item['start'] ?? $minute ), __( '開始時間', 'schedulekit' ), 'datetime-local', true );
     input( 'end', local_time( $item['end'] ?? $minute + DAY_IN_SECONDS ), __( '結束時間', 'schedulekit' ), 'datetime-local', true );
-    input( 'link', $item['link'] ?? '', __( '預設跳轉連結', 'schedulekit' ) );
+    $pages = [ '' => __( '選擇站內頁面（選填）', 'schedulekit' ) ];
+    foreach ( get_pages( [ 'post_status' => 'publish', 'sort_column' => 'post_title' ] ) as $page ) {
+        $pages[ get_permalink( $page ) ] = $page->post_title;
+    }
+    dropdown( 'campaign_page', $pages, $item['link'] ?? '', __( '活動頁面', 'schedulekit' ) );
+    input( 'link', $item['link'] ?? '', __( '預設跳轉連結（也可直接填寫）', 'schedulekit' ) );
     input( 'priority', $item['priority'] ?? 10, __( '優先順序', 'schedulekit' ), 'number', true );
     echo '<label>' . esc_html__( '內部備註', 'schedulekit' ) . '<textarea name="notes">' . esc_textarea( $item['notes'] ?? '' ) . '</textarea></label></section>';
-    echo '<h2>' . esc_html__( '活動版位', 'schedulekit' ) . '</h2><p>' . esc_html__( '連結留空會繼承預設跳轉連結。重疊時數字較大者優先，相同時採用活動編號較大者。', 'schedulekit' ) . '</p>';
+    echo '<h2>' . esc_html__( '活動版位', 'schedulekit' ) . '</h2><p>' . esc_html__( '只換圖片時，連結留空即可。允許更換連結的版位可只填連結，留空則沿用活動的預設連結。', 'schedulekit' ) . '</p>';
     if ( ! $slots ) link_to( __( '請先新增版位', 'schedulekit' ), 'schedulekit-slots', [ 'edit' => 0 ], 'button' );
     foreach ( $slots as $key => $slot ) {
         $asset = $item['assets'][ $key ] ?? null;
@@ -300,12 +317,13 @@ function campaign_form( $item, $slots, $events, $id ) {
                 $others[] = [ local_time( $event['start'] ), local_time( $event['end'] ), $event['name'] ];
             }
         }
-        echo '<section class="sk-row" data-others="' . esc_attr( wp_json_encode( $others ) ) . '"><label><input type="checkbox" name="assets[' . (int) $key . '][use]" value="1" ' . checked( null !== $asset, true, false ) . '>';
+        echo '<section class="sk-row" data-url="' . esc_url( $slot['urls'][0] ) . '" data-device="' . esc_attr( $slot['device'] ) . '" data-others="' . esc_attr( wp_json_encode( $others ) ) . '"><label><input type="checkbox" name="assets[' . (int) $key . '][use]" value="1" ' . checked( null !== $asset, true, false ) . '>';
         echo esc_html( $slot['name'] . ' · ' . devices()[ $slot['device'] ] . ' · ' . status( $slot ) ) . '</label> <span class="sk-warning"></span>';
         asset_form( 'assets[' . $key . ']', $asset ?? [], $slot['fields'], $slot['original'] );
-        echo '</section>';
+        echo '<div class="sk-error" role="alert"></div></section>';
     }
     preview( $events, $id, true );
+    echo '<div class="sk-error" id="sk-error" role="alert"></div>';
     echo '<div class="sk-bar">';
     button( __( '儲存草稿', 'schedulekit' ), 'draft', false, true );
     button( __( '預覽活動', 'schedulekit' ), 'preview' );

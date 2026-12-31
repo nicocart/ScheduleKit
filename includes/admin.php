@@ -10,6 +10,28 @@ function admin_link( string $page, array $args = [] ): string {
     return add_query_arg( [ 'page' => $page ] + $args, admin_url( 'admin.php' ) );
 }
 
+function refresh_pages( array $urls ) {
+    if ( ! is_callable( [ \FlyingPress\Purge::class, 'purge_urls' ] ) ) return;
+    $pages = [];
+    foreach ( array_unique( $urls ) as $url ) {
+        $path = urldecode( wp_parse_url( $url, PHP_URL_PATH ) ?? '/' );
+        // FlyingPress builds a filesystem glob from the decoded URL path.
+        if ( wp_parse_url( $url, PHP_URL_HOST ) === wp_parse_url( home_url(), PHP_URL_HOST )
+            && ! in_array( '..', explode( '/', $path ), true ) && false === strpbrk( $path, "\0*?[]\\" ) ) {
+            $pages[] = $url;
+        }
+    }
+    if ( $pages ) \FlyingPress\Purge::purge_urls( $pages );
+}
+
+add_action( 'admin_init', function () {
+    if ( ! current_user_can( CAP ) || wp_doing_ajax() || get_option( 'schedulekit_installed_version' ) === version() ) return;
+    $slots = records( SLOT );
+    update_option( 'schedulekit_image_targets', image_targets( $slots ), true );
+    refresh_pages( array_merge( ...array_column( $slots, 'urls' ) ) );
+    update_option( 'schedulekit_installed_version', version(), false );
+} );
+
 add_action( 'admin_menu', function () {
     $title = __( '活動排程', 'schedulekit' );
     add_menu_page( $title, $title, CAP, 'schedulekit', __NAMESPACE__ . '\screen', 'dashicons-calendar-alt', 58 );
@@ -43,6 +65,24 @@ add_action( 'admin_enqueue_scripts', function ( $hook ) {
             'none' => __( '原始內容或指定預設素材', 'schedulekit' ),
             'error' => __( '預覽讀取失敗，請重新整理。', 'schedulekit' ),
             'overlap' => __( '排程重疊，請確認優先順序', 'schedulekit' ),
+            'emptyImage' => __( '請選擇活動圖片，或取消勾選這個版位。', 'schedulekit' ),
+            'emptyAsset' => __( '請填寫要更換的內容或連結，或取消勾選這個版位。', 'schedulekit' ),
+            'emptyRows' => __( '請勾選至少一個活動版位。', 'schedulekit' ),
+            'saveError' => __( '未能確認儲存結果，請先查看活動列表。', 'schedulekit' ),
+            'changeImage' => __( '更換圖片', 'schedulekit' ),
+            'chooseImage' => __( '＋ 選擇圖片', 'schedulekit' ),
+        ] );
+    } elseif ( in_array( $_GET['page'] ?? '', [ 'schedulekit', 'schedulekit-campaigns', 'schedulekit-slots' ], true ) ) {
+        wp_enqueue_script( 'schedulekit-cache', $base . 'cache-check.js', [], version(), true );
+        wp_localize_script( 'schedulekit-cache', 'skCache', [
+            'version' => version(),
+            'checking' => __( '正在讀取訪客頁面…', 'schedulekit' ),
+            'missing' => __( '找不到排程腳本或介面設定。請先清除該頁的網站快取，再清除 CDN 快取後重測。', 'schedulekit' ),
+            'old' => __( '頁面仍引用舊版腳本，請更新該頁快取。', 'schedulekit' ),
+            'unknown' => __( '已找到排程腳本，但無法確認版本。更新外掛後請重新整理該頁快取。', 'schedulekit' ),
+            'delayed' => __( '排程腳本可能延遲至互動後執行，請檢查 JavaScript 延遲設定。', 'schedulekit' ),
+            'present' => __( '訪客頁面含排程腳本與介面設定。', 'schedulekit' ),
+            'failed' => __( '無法讀取本站訪客頁面，請檢查網址或存取限制。', 'schedulekit' ),
         ] );
     }
 } );
@@ -106,9 +146,15 @@ add_action( 'admin_post_schedulekit_save', function () {
             persist( $type, $id, $record );
         }
         rebuild();
-        wp_safe_redirect( admin_link( SLOT === $type ? 'schedulekit-slots' : 'schedulekit-campaigns', [ 'saved' => 1 ] ) );
+        if ( SLOT === $type ) {
+            refresh_pages( array_merge( $slots[ $id ]['urls'] ?? [], $record['urls'] ?? [] ) );
+        }
+        $location = admin_link( SLOT === $type ? 'schedulekit-slots' : 'schedulekit-campaigns', [ 'saved' => 1 ] );
+        if ( isset( $data['sk_inline'] ) ) wp_send_json_success( $location );
+        wp_safe_redirect( $location );
         exit;
     } catch ( \InvalidArgumentException $e ) {
+        if ( isset( $data['sk_inline'] ) ) wp_send_json_error( $e->getMessage(), 400 );
         wp_die( esc_html( $e->getMessage() ), '', [ 'response' => 400, 'back_link' => true ] );
     }
 } );

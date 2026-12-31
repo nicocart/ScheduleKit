@@ -23,7 +23,9 @@ function snapshot( array $schedule, float $now, bool $preview = false ): array {
         }
         $asset = $winner['asset'] ?? $slot['default'];
         if ( $asset ) {
-            $current[] = $slot['target'] + [ 'asset' => $asset, 'until' => $winner['end'] ?? null ];
+            $target = $slot['target'];
+            if ( $preview ) $target['name'] = $slot['name'];
+            $current[] = $target + [ 'asset' => $asset, 'until' => $winner['end'] ?? null ];
         }
         if ( $preview && $winner ) {
             $names[ $winner['id'] ] = $winner['name'];
@@ -80,6 +82,7 @@ function compile_schedule( array $slots, array $campaigns ): array {
             unset( $target['urls'] );
         }
         $compiled[ $id ] = [
+            'name' => $slot['name'],
             'target' => $target,
             'events' => [],
             'default' => material( $slot['default'], $slot, '' ),
@@ -103,7 +106,9 @@ function compile_schedule( array $slots, array $campaigns ): array {
 }
 
 function rebuild() {
-    update_option( 'schedulekit_schedule', compile_schedule( records( SLOT ), records( CAMPAIGN ) ), false );
+    $slots = records( SLOT );
+    update_option( 'schedulekit_image_targets', image_targets( $slots ), true );
+    update_option( 'schedulekit_schedule', compile_schedule( $slots, records( CAMPAIGN ) ), false );
 }
 
 function local_time( int $stamp ): string {

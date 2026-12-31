@@ -37,6 +37,13 @@
         const img = box.querySelector('.sk-media');
         const id = box.querySelector('input');
         const warning = box.querySelector('.sk-warning');
+        function mediaState() {
+            box.querySelector('[data-do=remove]').hidden = !id.value;
+            box.querySelector('.sk-upload span').textContent = id.value ? labels.changeImage : labels.chooseImage;
+            const error = box.closest('.sk-row')?.querySelector('.sk-error');
+            if (error) error.textContent = '';
+        }
+        mediaState();
         box.querySelector('[data-do=media]').onclick = () => {
             const library = wp.media({title: labels.select, library: {type: 'image'}, multiple: false});
             library.on('select', () => {
@@ -44,6 +51,7 @@
                 id.value = media.id;
                 img.src = media.sizes?.medium?.url || media.url;
                 img.hidden = false;
+                mediaState();
                 const {width, height} = box.parentElement.dataset;
                 warning.textContent = +width && (+width !== media.width || +height !== media.height) ? labels.size : '';
             });
@@ -53,14 +61,58 @@
             id.value = '';
             img.hidden = true;
             img.removeAttribute('src');
+            mediaState();
             warning.textContent = '';
         };
     }
 
     if (sim) {
         const editor = !!field('start');
+        const rows = [...form.querySelectorAll('.sk-row')];
+        function validate() {
+            const selected = rows.filter(row => row.querySelector('input').checked);
+            $('#sk-error').textContent = selected.length ? '' : labels.emptyRows;
+            for (const row of selected) {
+                const link = row.querySelector('[data-field=link]');
+                const filled = [...row.querySelectorAll('.sk-asset input:not([type=checkbox]),.sk-asset select')]
+                    .some(input => input.value.trim()) || (link && field('link').value.trim());
+                const imageOnly = row.querySelector('[data-field=image]') && !row.querySelector('[data-field=link],[data-field=text],[data-field=visibility]');
+                row.querySelector('.sk-error').textContent = filled ? '' : imageOnly ? labels.emptyImage : labels.emptyAsset;
+            }
+            const error = form.querySelector('.sk-error:not(:empty)');
+            if (error) error.scrollIntoView({block:'center'});
+            return !error;
+        }
+        if (editor) {
+            field('campaign_page').onchange = () => { field('link').value = field('campaign_page').value; };
+            field('link').oninput = () => { field('campaign_page').value = ''; };
+            form.addEventListener('input', () => {
+                for (const error of form.querySelectorAll('.sk-error:not(:empty)')) error.textContent = '';
+            });
+            form.addEventListener('submit', async event => {
+                event.preventDefault();
+                if (!validate()) return;
+                const body = new FormData(form);
+                body.set('op', event.submitter.value);
+                body.set('sk_inline', '1');
+                const buttons = form.querySelectorAll('button[type=submit]');
+                buttons.forEach(b => { b.disabled = true; });
+                try {
+                    const response = await fetch(form.getAttribute('action'), {method:'POST', body});
+                    const result = await response.json();
+                    if (result.success) {
+                        location.assign(result.data);
+                        return;
+                    }
+                    $('#sk-error').textContent = result.data || labels.saveError;
+                } catch {
+                    $('#sk-error').textContent = labels.saveError;
+                }
+                buttons.forEach(b => { b.disabled = false; });
+            });
+        }
         function conflict() {
-            for (const row of form.querySelectorAll('.sk-row')) {
+            for (const row of rows) {
                 const enabled = row.querySelector('input').checked;
                 row.querySelector('.sk-asset').hidden = !enabled;
                 const names = JSON.parse(row.dataset.others)
@@ -94,7 +146,7 @@
             view?.destroy();
             const messages = new Map();
             view = api.renderer(frame.contentDocument, (slot, state) => {
-                messages.set(slot.selector, slot.selector + ' · ' + labels[state]);
+                messages.set(slot.name, slot.name + ' · ' + labels[state]);
                 report.textContent = [...messages.values()].join('　');
             });
             status.textContent = '…';
@@ -134,7 +186,10 @@
         button('simulate', begin);
         for (const key of ['before', 'during', 'after']) button(key, () => phase(key));
         if (editor) button('preview', () => {
-            if (!form.reportValidity()) return;
+            if (!form.reportValidity() || !validate()) return;
+            const first = rows.find(row => row.querySelector('input').checked);
+            field('target').value = first.dataset.url;
+            viewport(first.dataset.device === 'all' ? 'desktop' : first.dataset.device);
             phase('during');
             begin();
         });

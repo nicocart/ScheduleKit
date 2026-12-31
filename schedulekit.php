@@ -4,7 +4,7 @@
  * Plugin URI: https://github.com/nicocart/ScheduleKit
  * Update URI: https://github.com/nicocart/ScheduleKit
  * Description: 視覺化綁定網站版位，依網站時區自動切換活動素材。
- * Version: 1.0.0-rc.3
+ * Version: 1.0.0-rc.4
  * Requires at least: 6.3
  * Requires PHP: 8.0
  * Text Domain: schedulekit
@@ -22,6 +22,7 @@ const CAP = 'manage_options';
 const ROUTE = 'schedulekit/v1/live';
 
 require_once __DIR__ . '/includes/schedule.php';
+require_once __DIR__ . '/includes/first-paint.php';
 require_once __DIR__ . '/includes/updates.php';
 if ( is_admin() ) {
     require_once __DIR__ . '/includes/admin.php';
@@ -53,9 +54,29 @@ function engine() {
 }
 
 add_action( 'wp_enqueue_scripts', function () {
+    if ( isset( $_GET['elementor-preview'] ) ) return;
     engine();
-    wp_add_inline_script( 'schedulekit-engine', 'window.scheduleKitEndpoint=' . wp_json_encode( rest_url( ROUTE ), JSON_HEX_TAG ) . ';', 'before' );
-} );
+    $config = 'window.scheduleKitEndpoint=' . wp_json_encode( rest_url( ROUTE ), JSON_HEX_TAG ) . ';';
+    $targets = prepare_images();
+    if ( $targets ) {
+        $config .= 'window.scheduleKitTargets=' . wp_json_encode( $targets, JSON_HEX_TAG ) . ';';
+        $config .= file_get_contents( __DIR__ . '/assets/first-paint.js' );
+        wp_script_add_data( 'schedulekit-engine', 'strategy', 'defer' );
+    }
+    wp_add_inline_script( 'schedulekit-engine', $config, 'before' );
+}, 1 );
+
+// Keep the bootstrap synchronous even when FlyingPress delays classic scripts.
+function script_attributes( $attrs ) {
+    if ( in_array( $attrs['id'] ?? '', [ 'schedulekit-engine-js', 'schedulekit-engine-js-before' ], true ) ) {
+        $attrs['type'] = 'application/javascript';
+        $attrs['data-cfasync'] = 'false';
+        $attrs['data-sk-version'] = version();
+    }
+    return $attrs;
+}
+add_filter( 'wp_inline_script_attributes', __NAMESPACE__ . '\script_attributes' );
+add_filter( 'wp_script_attributes', __NAMESPACE__ . '\script_attributes' );
 
 add_action( 'rest_api_init', function () {
     register_rest_route( 'schedulekit/v1', '/live', [

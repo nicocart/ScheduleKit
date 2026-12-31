@@ -103,6 +103,7 @@
             const entry = active.get(el);
             active.delete(el);
             for (const reset of entry.undo.reverse()) reset();
+            if (entry.pending) report(entry.slot, 'missing');
         }
         function render() {
             const targets = new Map();
@@ -143,11 +144,12 @@
                     report(slot, 'changed');
                     continue;
                 }
-                const entry = {key: JSON.stringify(slot), undo: [], nodes: Object.values(parts).filter(Boolean)};
+                const entry = {key: JSON.stringify(slot), slot, pending: !!a.image, undo: [], nodes: Object.values(parts).filter(Boolean)};
                 active.set(el, entry);
                 const apply = () => {
                     if (active.get(el) !== entry || !el.isConnected) return;
                     replace(el, slot, parts, entry.undo);
+                    entry.pending = false;
                     report(slot, 'ok');
                 };
                 if (!a.image) {
@@ -225,17 +227,26 @@
         request = new AbortController();
         const timeout = setTimeout(() => request.abort(), 8000);
         try {
-            const response = await fetch(window.scheduleKitEndpoint, {
-                method: 'POST', credentials: 'omit', cache: 'no-store', signal: request.signal
-            });
-            if (!response.ok) throw Error(response.status);
-            const data = await response.json();
-            const received = performance.now();
+            const paint = window.scheduleKitFirst;
+            delete window.scheduleKitFirst;
+            let data, received;
+            if (paint) {
+                const early = await paint.request;
+                if (!early) throw Error('Schedule unavailable');
+                ({data, received} = early);
+            } else {
+                const response = await fetch(window.scheduleKitEndpoint, {
+                    method: 'POST', credentials: 'omit', cache: 'no-store', signal: request.signal
+                });
+                if (!response.ok) throw Error(response.status);
+                data = await response.json();
+                received = performance.now();
+            }
             if (!Array.isArray(data.slots) || !Number.isFinite(data.now)) throw Error('Invalid schedule');
             // The server timestamp is taken after WordPress boots, just before sending.
             offset = data.now * 1000 - received;
             await ready;
-            view ||= renderer(document);
+            view ||= renderer(document, slot => paint?.release(slot.selector));
             next = data.next;
             view.update(data.slots.filter(slot => !slot.until || slot.until > clock()));
         } catch {

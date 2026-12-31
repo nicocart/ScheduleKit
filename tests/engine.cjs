@@ -3,6 +3,89 @@ const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const {chromium} = require('playwright');
 const path = require('node:path');
+const fs = require('node:fs');
+
+test('Cached Elementor background waits for the scheduled image and recovers on failure', async t => {
+    const browser = await chromium.launch();
+    t.after(() => browser.close());
+    const early = fs.readFileSync(path.resolve(__dirname, '../assets/first-paint.js'), 'utf8');
+    const html = `<!doctype html><head>
+        <style>#sample-banner{background-image:url(/original.webp);height:200px}</style>
+        <script>window.scheduleKitTargets=[['#sample-banner','all','background','div']];
+        window.scheduleKitEndpoint='/live';${early}</script>
+        <script defer src="/engine.js"></script></head>
+        <body><div id="sample-banner" class="elementor-element elementor-element-abc1234"></div></body>`;
+    for (const mode of ['active','inactive','broken','unavailable']) {
+        const page = await browser.newPage();
+        const requests = [];
+        let respond;
+        const gate = new Promise(resolve => { respond = resolve; });
+        await page.route('https://shop.test/**', async route => {
+            const url = new URL(route.request().url());
+            requests.push(url.pathname);
+            if (url.pathname === '/') return route.fulfill({contentType:'text/html',body:html});
+            if (url.pathname === '/engine.js') return route.fulfill({path:path.resolve(__dirname, '../assets/engine.js')});
+            if (url.pathname === '/live') {
+                await gate;
+                if (mode === 'unavailable') return route.abort();
+                const slot = {tag:'div', selector:'#sample-banner', scope:'site', device:'all', kind:'background',
+                    asset:{image:'https://shop.test/promo.webp'}};
+                return route.fulfill({json:{now:Date.now()/1000, next:null, slots:mode==='inactive'?[]:[slot]}});
+            }
+            if (mode === 'broken' && url.pathname === '/promo.webp') return route.abort();
+            return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>'});
+        });
+        await page.goto('https://shop.test/', {waitUntil:'domcontentloaded'});
+        const hero = page.locator('#sample-banner');
+        assert.equal(await hero.evaluate(el=>getComputedStyle(el).backgroundImage), 'none');
+        assert.equal((await hero.boundingBox()).height, 200);
+        respond();
+        await page.waitForFunction(name => getComputedStyle(document.querySelector('#sample-banner')).backgroundImage.includes(name),
+            mode==='active'?'promo.webp':'original.webp', {timeout:1800});
+        assert.equal(requests.filter(path=>path==='/live').length,1);
+        if (mode==='active') assert(!requests.includes('/original.webp'));
+        await page.close();
+    }
+});
+
+test('Cache check reads the anonymous URL and does not execute the returned page', async t => {
+    const browser = await chromium.launch();
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    const url = 'https://shop.test/sale/';
+    await page.context().addCookies([{url, name:'admin', value:'logged-in'}]);
+    const config = '<script id="schedulekit-engine-js-before">window.scheduleKitEndpoint="/live";</script>';
+    const engine = '<script id="schedulekit-engine-js" src="/engine.js?ver=1.0.0"></script>';
+    const responses = [
+        ['missing', '<div id="sample-banner"></div>'],
+        ['missing', engine],
+        ['old', config + engine.replace('1.0.0', '0.9.0')],
+        ['unknown', config + engine.replace('?ver=1.0.0', '')],
+        ['present', config + engine.replace('?ver=1.0.0"', '" data-sk-version="1.0.0"')],
+        ['delayed', config + engine.replace(' src=', ' data-src=')],
+        ['present', config + engine],
+        ['present', '<script defer src="data:text/javascript,window.scheduleKitEndpoint%3D%22%2Flive%22"></script>' + engine],
+    ];
+    let html;
+    await page.route('https://shop.test/**', async route => {
+        const req = route.request();
+        if (req.url().endsWith('/admin')) return route.fulfill({contentType:'text/html', body:
+            '<section class="sk-cache"><select><option>' + url + '</option></select><button>Check</button><output></output></section>'});
+        assert.equal(req.url(), url);
+        assert.equal(await req.headerValue('cookie'), null);
+        return route.fulfill({contentType:'text/html', body:html, headers:{'X-Flying-Press-Cache':'HIT','CF-Cache-Status':'HIT'}});
+    });
+    await page.goto('https://shop.test/admin');
+    await page.evaluate(() => {window.skCache = {version:'1.0.0',missing:'missing',old:'old',unknown:'unknown',delayed:'delayed',present:'present'};});
+    await page.addScriptTag({path:path.resolve(__dirname, '../assets/cache-check.js')});
+    for (const [state, markup] of responses) {
+        html = markup;
+        await page.click('button');
+        await page.waitForSelector('button:enabled', {timeout:3000});
+        assert.equal(await page.textContent('output'), state + ' HTTP 200 · FlyingPress HIT · Cloudflare HIT');
+    }
+    assert.equal(await page.evaluate(() => window.scheduleKitEndpoint), undefined);
+});
 
 test('Elementor picker and renderer keep images and buttons scoped to the selected widget', async t => {
     const browser = await chromium.launch();

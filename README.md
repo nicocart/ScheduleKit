@@ -4,9 +4,9 @@
 
 ## 下载与更新
 
-**[下载最新带版本号的 WordPress 安装包](https://github.com/nicocart/ScheduleKit/releases/latest)** · [固定下载链接](https://github.com/nicocart/ScheduleKit/releases/latest/download/schedulekit.zip) · [历史版本](https://github.com/nicocart/ScheduleKit/releases)
+**[下载最新版 WordPress 安装包](https://github.com/nicocart/ScheduleKit/releases/latest)** · [历史版本](https://github.com/nicocart/ScheduleKit/releases)
 
-手动安装建议从版本页下载带版本号的文件，例如 `schedulekit-1.0.0-rc.3.zip`。固定链接的 `schedulekit.zip` 内容完全相同，供 RC2 自动更新及长期链接使用。只需安装一份。
+手动安装与自动更新使用同一个带版本号的文件，例如 `schedulekit-1.0.0-rc.4.zip`。RC2 可先更新到 RC3，再检查更新，或直接手动上传最新版。
 
 首个正式版发布前，仓库首页的 Latest 指向最新候选版。正式版发布后，后续候选版会标为 Pre-release，保留正式版下载入口。请使用上方安装包，GitHub 自动生成的 Source code 压缩包包含开发文件。
 
@@ -20,7 +20,7 @@
 2. 在「設定 → 一般」确认网站时区。插件将输入转换成 UTC 时间戳。已保存的活动不随站点时区设置移动。
 3. 在「活動排程 → 系統設定」复制本站排程接口地址。按下方说明检查缓存，刷新现有 HTML 一次，确保页面已经包含插件脚本。
 4. 在「版位管理 → 新增版位」填写目标页、设备与范围，打开选择器。用「正常互動」展开菜单，再切回「點選模式」。点击目标，按需上移到链接或下移到图片。检查匹配数、允许替换的字段和原始素材，确认后储存。
-5. 在「活動管理 → 新增活動」填写起止时间，勾选版位并从媒体库选图。勾选允许替换链接的版位时，链接留空会使用活动预设链接。文字、链接和显隐可独立使用。点击「預覽活動」检查尚未保存的内容，确认后「儲存並排程」。
+5. 在「活動管理 → 新增活動」填写起止时间，勾选版位，点击「活動圖片」从媒体库选图。原图仅供对照。链接留空会继承活动预设链接，两处都为空时保留原链接。允许替换链接的版位可以只填链接。点击「預覽活動」直接查看首个已选版位所在页面，确认后「儲存並排程」。
 6. 若需重绑，进入「版位管理 → 檢測與編輯」。用同一条版位记录重新选取可保留关联。变更可替换字段后，应检查已关联的素材是否仍然适用。
 
 **从 RC2 升级**　如果 Elementor 版位仅使用 `.attachment-full`、`.elementor-button` 或 `.elementor-button-text` 等通用类名，RC3 会跳过替换。请在原版位的「檢測與編輯」中重新点选目标组件并保存，已有活动关联会保留。新选择器会包含组件标识，例如 `.elementor-element-a8be716 img`。已有准确定位的版位无需重绑。
@@ -35,7 +35,9 @@
 
 ## 缓存与更新
 
-- 正常缓存首页、普通页面、样式和图片。按 [FlyingPress 延迟执行文档](https://docs.flyingpress.com/en/articles/11406701-delay-all-javascript) 将 `schedulekit-engine` 和 `scheduleKitEndpoint` 排除于交互后加载，检查脚本和接口变量都能在首次打开时执行。
+- 在「總覽」「活動管理」或「版位管理」选择目标页，点击「檢測快取」。检查会请求不带登录凭证的原网址，识别脚本缺失、旧版本与延迟加载，并显示可读取的 FlyingPress 与 Cloudflare 响应头。此项检查只分析 HTML，实际显示请用访客窗口核对。
+- 对已绑定的 Elementor 容器、图片组件和稳定 ID，插件在页面头部提前请求排程，保留版位尺寸，待活动图片就绪后显示。无活动或加载失败时恢复原图，等待保护最长 2.5 秒。预览和点选时保留原页面。复杂手写选择器仍使用常规前端替换。
+- 保存版位时会通知 FlyingPress 刷新相关网址。对支持的 Elementor 背景，插件按当前页面的原始素材地址排除 FlyingPress 自动添加的原图预加载。未接入缓存联动的 CDN 需要管理员在安装、升级或变更版位后刷新相关 HTML。普通活动排程无需操作缓存。
 - 在 [Cloudflare Cache Rules](https://developers.cloudflare.com/cache/how-to/cache-rules/settings/) 对「系統設定」中的接口使用 Bypass cache。常规固定链接下为 `/wp-json/schedulekit/v1/live`，普通链接下检查 `rest_route=/schedulekit/v1/live` 查询参数。保留后台与登录态的缓存排除。接口必须允许匿名 POST，并返回 `Cache-Control: private, no-store`。
 - 编辑后将私有版位和活动编译成一条不自动加载的 WordPress option。每次排程请求仍会启动 WordPress，读取预生成数据，返回服务器时间、下个时间节点、当前生效素材和匹配规则。公开响应不包含活动名称、备注、草稿或未来素材。
 - 初始加载一次，跨时间边界、重新获得焦点或恢复可见时校验，平时每 60 秒更新。暂停后新访问会立即看到最新结果，已打开页面等待下一次校验。网络延迟和后台标签页节流会影响切换速度。请求失败时恢复原页面。无需 WP-Cron 或活动节点清缓存。
@@ -45,11 +47,11 @@
 
 在测试站使用真实首页、菜单与手机布局。以匿名窗口预热 HTML，分别记录 FlyingPress 缓存证据和 Cloudflare 的 `CF-Cache-Status: HIT`，同时确认排程 POST 没有命中缓存。浏览器停留跨越开始和结束，在两端核对图片、链接和恢复。再检查暂停、失败图片、重复元素、重新绑定与停用后清缓存。真实双层 HIT、主题懒加载、首屏重复下载和布局偏移需要在目标环境验证。
 
-当前范围以 v1.0 为主。尚未提供活动落地页的服务端访问控制、WoodMart 专用适配、独立运营角色、日历与操作日志。前端替换可能发生原图下载和短暂闪图。
+当前范围以 v1.0 为主。尚未提供活动落地页的服务端访问控制、WoodMart 专用适配、独立运营角色、日历与操作日志。普通 IMG 的原图仍可能被浏览器提前下载。网络超时、第三方脚本改写或旧 HTML 可能影响首屏切换。
 
 ## 发布流程
 
-每次推送 `main` 时，GitHub Actions 会运行测试并打包。要发布更新，在推送前提高 `schedulekit.php` 文件头的 `Version`，格式为 `1.0.0-rc.3` 或 `1.0.0`。工作流自动创建对应的 `v` 标签和 Release，并附上 `schedulekit-<版本号>.zip`、`schedulekit.zip` 与 `checksums.txt`。相同版本只生成 Actions 构建产物，保留原发布包。
+每次推送 `main` 时，GitHub Actions 会运行测试并打包。要发布更新，在推送前提高 `schedulekit.php` 文件头的 `Version`，格式为 `1.0.0-rc.4` 或 `1.0.0`。工作流自动创建对应的 `v` 标签和 Release，并附上 `schedulekit-<版本号>.zip` 与 `checksums.txt`。相同版本只生成 Actions 构建产物，保留原发布包。
 
 ## 本地回归
 
