@@ -4,7 +4,9 @@
 
 ## 下载与更新
 
-在 [GitHub Releases](https://github.com/nicocart/ScheduleKit/releases) 下载 **schedulekit.zip**。GitHub 自动生成的 Source code 压缩包包含开发文件，请使用发布附件安装。
+**[下载最新版 WordPress 安装包 schedulekit.zip](https://github.com/nicocart/ScheduleKit/releases/latest/download/schedulekit.zip)** · [版本说明与历史版本](https://github.com/nicocart/ScheduleKit/releases)
+
+首个正式版发布前，仓库首页的 Latest 指向最新候选版。正式版发布后，后续候选版会标为 Pre-release，保留正式版下载入口。请使用上方安装包，GitHub 自动生成的 Source code 压缩包包含开发文件。
 
 首次安装或从 1.0.0-rc.1 升级时，需要在 WordPress 后台手动上传一次。旧版用户选择替换当前版本即可保留版位和排程。自 RC2 起，启用插件后，WordPress 会在常规更新检查时向 GitHub 查询新版，无需令牌。可在「插件 → 已安装的插件」点击更新或启用自动更新。服务器需能访问 api.github.com、github.com 和 GitHub 发布附件的下载域名。安装前自动核对 GitHub 返回的 SHA-256。
 
