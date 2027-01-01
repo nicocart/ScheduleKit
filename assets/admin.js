@@ -22,6 +22,10 @@
             status.textContent = labels.page;
             return;
         }
+        if (sim && [...target.searchParams.keys()].some(key => /^(add-to-cart|remove_item|wc-ajax|cancel_order|order_again|_wpnonce)$/i.test(key))) {
+            status.textContent = labels.guestError;
+            return;
+        }
         return target.href;
     }
 
@@ -144,13 +148,14 @@
         }
         form.addEventListener('change', conflict);
         conflict();
-        let token = 0, pending;
+        let token = 0, pending, locate;
         const link = $('#sk-link');
         function resetPreview() {
             ++token;
             pending?.abort();
             view?.destroy();
             view = null;
+            locate = null;
             url = null;
             frame.onload = null;
             frame.removeAttribute('srcdoc');
@@ -171,7 +176,7 @@
             body.set('action', 'schedulekit_preview');
             const report = $('#sk-report');
             report.replaceChildren();
-            link.textContent = '';
+            link.textContent = frame.contentDocument.querySelector('.dropdown-html-placeholder') ? labels.menuError : '';
             view?.destroy();
             status.textContent = '…';
             try {
@@ -186,16 +191,25 @@
                 }
                 const time = field('at').value.replace('T', ' ');
                 const messages = new Map();
-                const campaigns = new Set();
                 status.textContent = time + ' · ' + labels.none;
                 view = api.renderer(frame.contentDocument, (slot, state) => {
                     if (state === 'missing' && slot.campaign !== result.data.selected) return;
+                    const item = document.createElement(state === 'ok' ? 'button' : 'span');
                     if (state === 'ok') {
-                        campaigns.add(slot.campaign);
-                        status.textContent = time + ' · ' + [...campaigns].join('、');
+                        item.type = 'button';
+                        item.className = 'button';
+                        item.textContent = labels.locate + ' · ' + slot.name;
+                        item.onclick = () => {
+                            link.textContent = locate(view.elements(slot)) ? '' : labels.notVisible;
+                        };
+                    } else {
+                        item.textContent = slot.name + ' · ' + (state === 'missing' ? labels.guestMissing : labels[state]);
                     }
-                    messages.set(slot.name, slot.name + ' · ' + (state === 'missing' ? labels.guestMissing : labels[state]));
-                    report.textContent = [...messages.values()].join('　');
+                    messages.set(slot,item);
+                    const shown = [...messages.keys()].filter(key => messages.get(key).tagName !== 'BUTTON' || view.elements(key).length);
+                    const campaigns = new Set(shown.filter(key => view.elements(key).length).map(key => key.campaign));
+                    status.textContent = time + ' · ' + ([...campaigns].join('、') || labels.none);
+                    report.replaceChildren(...shown.map(key => messages.get(key)));
                 });
                 view.update(result.data.slots);
                 frame.style.visibility = '';
@@ -233,7 +247,9 @@
                     status.textContent = labels.guestError;
                     return;
                 }
+                locate = window.scheduleKitControls(doc, labels);
                 const inspectLink = event => {
+                    if (event.defaultPrevented) return;
                     const anchor = event.target.closest('a[href],area[href]');
                     if (!anchor) return;
                     event.preventDefault();

@@ -1,6 +1,35 @@
 (() => {
     'use strict';
 
+    // WoodMart can deliver menu blocks separately. Only request IDs declared in
+    // the public markup and sanitize the result together with the rest of the page.
+    async function loadMenus(doc, signal) {
+        const placeholders = [...doc.querySelectorAll('.dropdown-html-placeholder[data-id]')];
+        const ids = new Set(placeholders.map(node => node.dataset.id).filter(id => /^[1-9]\d*$/.test(id)));
+        if (!ids.size) return;
+        const body = new URLSearchParams({action:'woodmart_load_html_dropdowns'});
+        for (const id of ids) body.append('ids[]',id);
+        try {
+            const response = await fetch(window.ajaxurl, {
+                method:'POST', body, credentials:'omit', mode:'same-origin', referrerPolicy:'no-referrer',
+                redirect:'error', cache:'no-store', signal
+            });
+            if (!response.ok) return;
+            const result = await response.json();
+            if (result.status !== 'success') return;
+            for (const node of placeholders) {
+                const id = node.dataset.id;
+                if (!ids.has(id) || typeof result.data?.[id] !== 'string') continue;
+                const template = doc.createElement('template');
+                template.innerHTML = result.data[id];
+                node.replaceWith(template.content);
+            }
+        } catch (error) {
+            if (signal.aborted) throw error;
+            // Keep the rest of the page usable; remaining placeholders trigger a notice.
+        }
+    }
+
     // Build a non-executable copy. Only the parent admin page receives preview data.
     window.scheduleKitGuest = async (target, signal) => {
         const labels = window.skLabels;
@@ -15,6 +44,7 @@
         if (doc.querySelector('body.logged-in, body.admin-bar, #wpadminbar, #loginform[action*="wp-login.php"]')) {
             throw Error(labels.guestLogin);
         }
+        await loadMenus(doc, signal);
         doc.querySelectorAll('script,noscript,iframe,frame,object,embed,base,meta[http-equiv],link:not([rel~="stylesheet"]),video,audio')
             .forEach(node => node.remove());
         for (const node of doc.querySelectorAll('link[data-href],img[data-src],img[data-srcset],source[data-srcset]')) {
@@ -32,6 +62,8 @@
         }
         doc.querySelectorAll('.e-con.e-parent').forEach(node => node.classList.add('e-lazyloaded'));
         doc.querySelectorAll('.elementor-invisible').forEach(node => node.classList.remove('elementor-invisible'));
+        doc.querySelectorAll('.wd-nav-header').forEach(node => node.classList.add('wd-offsets-calculated'));
+        doc.querySelectorAll('.dropdown-load-ajax').forEach(node => node.classList.remove('dropdown-load-ajax'));
         const base = doc.createElement('base');
         base.href = target;
         const policy = doc.createElement('meta');

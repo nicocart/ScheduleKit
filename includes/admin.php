@@ -54,6 +54,7 @@ add_action( 'admin_enqueue_scripts', function ( $hook ) {
         engine();
         if ( 'schedulekit-slots' !== $_GET['page'] ) {
             wp_enqueue_script( 'schedulekit-guest', $base . 'guest.js', [], version(), true );
+            wp_enqueue_script( 'schedulekit-controls', $base . 'preview-controls.js', [], version(), true );
         }
         if ( isset( $_GET['edit'] ) ) {
             wp_enqueue_script( 'schedulekit-sources', $base . 'sources.js', [], version(), true );
@@ -84,6 +85,12 @@ add_action( 'admin_enqueue_scripts', function ( $hook ) {
             'guestLogin' => __( '頁面含有登入資訊，已停止預覽。請檢查網站快取。', 'schedulekit' ),
             'guestMissing' => __( '未找到版位，請改用實際顯示此內容的公開頁面。', 'schedulekit' ),
             'guestLink' => __( '預覽連結（不會跳轉）', 'schedulekit' ),
+            'locate' => __( '定位版位', 'schedulekit' ),
+            'notVisible' => __( '目前裝置看不到此版位，請切換裝置或預覽頁面。', 'schedulekit' ),
+            'submenu' => __( '展開或收合子選單', 'schedulekit' ),
+            'menuError' => __( '部分選單內容未能載入，請重新預覽。', 'schedulekit' ),
+            'previous' => __( '上一張', 'schedulekit' ),
+            'next' => __( '下一張', 'schedulekit' ),
             'pick' => __( '點選模式', 'schedulekit' ), 'interact' => __( '正常互動', 'schedulekit' ),
             'none' => __( '顯示原始頁面內容', 'schedulekit' ),
             'error' => __( '預覽讀取失敗，請重新整理。', 'schedulekit' ),

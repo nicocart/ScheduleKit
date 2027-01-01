@@ -231,7 +231,9 @@
             }
         }
         win.addEventListener('resize', queue);
-        return {update, expire(time) {
+        return {update, elements(slot) {
+            return [...active].filter(([, entry]) => entry.slot === slot && !entry.pending).map(([el]) => el);
+        }, expire(time) {
             update(slots.filter(slot => !slot.until || slot.until > time));
         }, destroy() {
             update([]);

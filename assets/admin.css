@@ -64,7 +64,9 @@
 .sk .sk-scroll { flex: 1; overflow: auto; background: #dce1e5; min-height: 270px; }
 .sk iframe { border: 0; height: 100%; margin: auto; display: block; background: white; }
 .sk #sk-sim:not(.sk-full) .sk-scroll { display: none; }
-.sk #sk-report { overflow-wrap: anywhere; max-height: 72px; overflow: auto; }
+.sk #sk-report { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; overflow-wrap: anywhere; max-height: 90px; overflow: auto; }
+.sk #sk-report:not(:empty) { margin-bottom: 8px; }
+.sk #sk-report .button { white-space: normal; }
 .sk #sk-status { font-weight: 600; color: var(--accent); }
 .sk #sk-link { overflow-wrap: anywhere; color: #135e96; }
 .sk #sk-link:not(:empty) { padding-bottom: 8px; }

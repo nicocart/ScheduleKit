@@ -386,7 +386,7 @@ function preview( $events, $id, $editor, $slots ) {
     $url = home_url( '/' );
     echo '<section id="sk-sim" ' . ( $editor ? 'hidden' : '' ) . '>';
     echo '<div class="sk-tools"><strong class="sk-status">' . esc_html__( '訪客預覽', 'schedulekit' ) . '</strong>';
-    echo '<span>' . esc_html__( '使用未登入的公開頁面。共用區塊請填入引用頁網址。預覽不執行網站腳本，動態內容可能不會顯示。', 'schedulekit' ) . '</span></div><div class="sk-grid">';
+    echo '<span>' . esc_html__( '可展開選單、切換輪播或點選「定位版位」。共用區塊請填入實際引用頁網址。預覽不會跳轉、購物或送出表單。', 'schedulekit' ) . '</span></div><div class="sk-grid">';
     if ( ! $editor ) {
         echo '<label>' . esc_html__( '預覽活動（含草稿或已暫停）', 'schedulekit' ) . '<select name="id"><option value="0">' . esc_html__( '現行排程', 'schedulekit' ) . '</option>';
         foreach ( $events as $key => $event ) {
