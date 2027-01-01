@@ -5,7 +5,7 @@
         if (slot.scope === 'site' || slot.scope === 'instances') return true;
         if (!slot.urls) return doc.body.classList.contains(slot.scope === 'page' ? 'page' : 'single-' + slot.scope);
         const path = url => url.pathname.replace(/\/+$/, '');
-        const here = new URL(doc.URL);
+        const here = new URL(doc.URL === 'about:srcdoc' ? doc.baseURI : doc.URL);
         return slot.urls.some(value => {
             const url = new URL(value, here);
             if (slot.scope === 'path') return (path(here) + '/').startsWith(path(url) + '/');

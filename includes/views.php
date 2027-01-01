@@ -108,7 +108,7 @@ function screen() {
     } elseif ( 'schedulekit-preview' === $page ) {
         echo '<form id="sk-preview">';
         wp_nonce_field( 'schedulekit_write' );
-        preview( $events, absint( $_GET['campaign'] ?? 0 ), false );
+        preview( $events, absint( $_GET['campaign'] ?? 0 ), false, $slots );
         echo '</form>';
     } elseif ( $editing ) {
         form_start( $is_slot ? SLOT : CAMPAIGN, $id );
@@ -274,8 +274,20 @@ function viewport() {
     echo '</div>';
 }
 
-function frame() {
-    echo '<div class="sk-scroll"><iframe title="' . esc_attr__( '網站前台', 'schedulekit' ) . '" data-sk-frame></iframe></div>';
+function frame( $guest = false ) {
+    $attrs = $guest ? ' sandbox="allow-same-origin" credentialless referrerpolicy="no-referrer"' : '';
+    echo '<div class="sk-scroll"><iframe title="' . esc_attr__( '網站前台', 'schedulekit' ) . '" data-sk-frame' . $attrs . '></iframe></div>';
+}
+
+function preview_url( array $slot ): string {
+    $url = $slot['urls'][0];
+    // Older slots may have a manually entered block URL and no source ID.
+    parse_str( wp_parse_url( $url, PHP_URL_QUERY ) ?? '', $query );
+    if ( 'instances' === $slot['scope'] || in_array( $slot['source']['type'] ?? '', SHARED_TYPES, true )
+        || array_intersect( SHARED_TYPES, array_keys( $query ) ) || in_array( $query['post_type'] ?? '', SHARED_TYPES, true ) ) {
+        return home_url( '/' );
+    }
+    return $url;
 }
 
 function source_picker( array $record, bool $slot ) {
@@ -356,12 +368,12 @@ function campaign_form( $item, $slots, $events, $id ) {
                 $others[] = [ local_time( $event['start'] ), local_time( $event['end'] ), $event['name'] ];
             }
         }
-        echo '<section class="sk-row" data-url="' . esc_url( $slot['urls'][0] ) . '" data-device="' . esc_attr( $slot['device'] ) . '" data-others="' . esc_attr( wp_json_encode( $others ) ) . '"><label><input type="checkbox" name="assets[' . (int) $key . '][use]" value="1" ' . checked( null !== $asset, true, false ) . '>';
+        echo '<section class="sk-row" data-url="' . esc_url( preview_url( $slot ) ) . '" data-device="' . esc_attr( $slot['device'] ) . '" data-others="' . esc_attr( wp_json_encode( $others ) ) . '"><label><input type="checkbox" name="assets[' . (int) $key . '][use]" value="1" ' . checked( null !== $asset, true, false ) . '>';
         echo esc_html( $slot['name'] . ' · ' . devices()[ $slot['device'] ] . ' · ' . status( $slot ) ) . '</label> <span class="sk-warning"></span>';
         asset_form( 'assets[' . $key . ']', $asset ?? [], $slot['fields'], $slot['original'] );
         echo '<div class="sk-error" role="alert"></div></section>';
     }
-    preview( $events, $id, true );
+    preview( $events, $id, true, $slots );
     echo '<div class="sk-error" id="sk-error" role="alert"></div>';
     echo '<div class="sk-bar">';
     button( __( '儲存草稿', 'schedulekit' ), 'draft', false, true );
@@ -370,16 +382,21 @@ function campaign_form( $item, $slots, $events, $id ) {
     echo '</div>';
 }
 
-function preview( $events, $id, $editor ) {
-    echo '<section id="sk-sim" ' . ( $editor ? 'hidden' : '' ) . '><div class="sk-grid">';
+function preview( $events, $id, $editor, $slots ) {
+    $url = home_url( '/' );
+    echo '<section id="sk-sim" ' . ( $editor ? 'hidden' : '' ) . '>';
+    echo '<div class="sk-tools"><strong class="sk-status">' . esc_html__( '訪客預覽', 'schedulekit' ) . '</strong>';
+    echo '<span>' . esc_html__( '使用未登入的公開頁面。共用區塊請填入引用頁網址。預覽不執行網站腳本，動態內容可能不會顯示。', 'schedulekit' ) . '</span></div><div class="sk-grid">';
     if ( ! $editor ) {
         echo '<label>' . esc_html__( '預覽活動（含草稿或已暫停）', 'schedulekit' ) . '<select name="id"><option value="0">' . esc_html__( '現行排程', 'schedulekit' ) . '</option>';
         foreach ( $events as $key => $event ) {
-            printf( '<option value="%d" data-start="%s" data-end="%s" %s>%s</option>', $key, esc_attr( local_time( $event['start'] ) ), esc_attr( local_time( $event['end'] ) ), selected( $id, $key, false ), esc_html( $event['name'] ) );
+            $page = preview_url( $slots[ array_key_first( $event['assets'] ) ] );
+            if ( $key === $id ) $url = $page;
+            printf( '<option value="%d" data-url="%s" data-start="%s" data-end="%s" %s>%s</option>', $key, esc_url( $page ), esc_attr( local_time( $event['start'] ) ), esc_attr( local_time( $event['end'] ) ), selected( $id, $key, false ), esc_html( $event['name'] ) );
         }
         echo '</select></label>';
     }
-    input( 'target', home_url( '/' ), __( '預覽頁面', 'schedulekit' ) );
+    input( 'target', $url, __( '預覽頁面', 'schedulekit' ) );
     input( 'at', local_time( $events[ $id ]['start'] ?? time() ), __( '模擬時間', 'schedulekit' ), 'datetime-local' );
     echo '</div><div class="sk-tools">';
     button( __( '開始預覽', 'schedulekit' ), 'simulate', true );
@@ -387,7 +404,7 @@ function preview( $events, $id, $editor ) {
     button( __( '活動中', 'schedulekit' ), 'during' );
     button( __( '活動後', 'schedulekit' ), 'after' );
     viewport();
-    echo '</div><p id="sk-status" aria-live="polite"></p><div id="sk-report"></div>';
-    frame();
+    echo '</div><p id="sk-status" aria-live="polite"></p><div id="sk-report"></div><output id="sk-link"></output>';
+    frame( true );
     echo '</section>';
 }

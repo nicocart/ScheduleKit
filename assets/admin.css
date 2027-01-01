@@ -66,6 +66,8 @@
 .sk #sk-sim:not(.sk-full) .sk-scroll { display: none; }
 .sk #sk-report { overflow-wrap: anywhere; max-height: 72px; overflow: auto; }
 .sk #sk-status { font-weight: 600; color: var(--accent); }
+.sk #sk-link { overflow-wrap: anywhere; color: #135e96; }
+.sk #sk-link:not(:empty) { padding-bottom: 8px; }
 @media (max-width: 760px) {
     .sk .sk-work { grid-template-columns: 1fr; grid-template-rows: minmax(320px,1fr) 240px; }
     .sk .sk-full { padding: 6px; }

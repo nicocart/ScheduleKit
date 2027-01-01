@@ -4,7 +4,7 @@
     const form = $('form');
     if (!form) return;
     const field = name => form.elements.namedItem(name);
-    const frame = $('iframe');
+    let frame = $('iframe');
     const status = $('#sk-status');
     const sim = $('#sk-sim');
     const labels = window.skLabels;
@@ -13,19 +13,23 @@
     const button = (id, fn) => $('[data-do="' + id + '"]').addEventListener('click', fn);
     let url, view;
 
-    function openPage() {
+    function pageTarget() {
         let target;
-        try { target = new URL(field('target').value, location.href); }
+        try { target = new URL(field('target').value, location.origin); }
         catch { status.textContent = labels.page; return; }
-        if (target.origin !== location.origin || /\/wp-(admin|login\.php)(\/|$)/i.test(target.pathname)) {
+        if (target.origin !== location.origin || !/^https?:$/.test(target.protocol) ||
+            target.username || target.password || /\/wp-(admin|login\.php)(\/|$)/i.test(target.pathname)) {
             status.textContent = labels.page;
             return;
         }
-        url = target.href;
-        if (picker) {
-            frame.style.pointerEvents = 'none';
-            status.textContent = labels.loading;
-        }
+        return target.href;
+    }
+
+    function openPage() {
+        url = pageTarget();
+        if (!url) return;
+        frame.style.pointerEvents = 'none';
+        status.textContent = labels.loading;
         frame.src = url;
     }
 
@@ -140,17 +144,24 @@
         }
         form.addEventListener('change', conflict);
         conflict();
-        let token = 0;
-        function exit() {
+        let token = 0, pending;
+        const link = $('#sk-link');
+        function resetPreview() {
             ++token;
+            pending?.abort();
             view?.destroy();
             view = null;
             url = null;
-            frame.removeAttribute('src');
+            frame.onload = null;
+            frame.removeAttribute('srcdoc');
+            status.textContent = '';
+            link.textContent = '';
+            $('#sk-report').replaceChildren();
+        }
+        function exit() {
+            resetPreview();
             sim.classList.remove('sk-full');
             if (editor) sim.hidden = true;
-            status.textContent = '';
-            $('#sk-report').replaceChildren();
         }
         button('exit', exit);
         async function simulate() {
@@ -160,45 +171,91 @@
             body.set('action', 'schedulekit_preview');
             const report = $('#sk-report');
             report.replaceChildren();
+            link.textContent = '';
             view?.destroy();
-            const messages = new Map();
-            view = api.renderer(frame.contentDocument, (slot, state) => {
-                messages.set(slot.name, slot.name + ' · ' + labels[state]);
-                report.textContent = [...messages.values()].join('　');
-            });
             status.textContent = '…';
             try {
-                const response = await fetch(window.ajaxurl, {method: 'POST', body});
+                const response = await fetch(window.ajaxurl, {
+                    method: 'POST', credentials: 'same-origin', cache: 'no-store', body, signal: pending.signal
+                });
                 const result = await response.json();
                 if (seq !== token) return;
                 if (!result.success) {
                     status.textContent = result.data || labels.error;
                     return;
                 }
-                status.textContent = field('at').value.replace('T', ' ') + ' · ' + (result.data.names.join('、') || labels.none);
+                const time = field('at').value.replace('T', ' ');
+                const messages = new Map();
+                const campaigns = new Set();
+                status.textContent = time + ' · ' + labels.none;
+                view = api.renderer(frame.contentDocument, (slot, state) => {
+                    if (state === 'missing' && slot.campaign !== result.data.selected) return;
+                    if (state === 'ok') {
+                        campaigns.add(slot.campaign);
+                        status.textContent = time + ' · ' + [...campaigns].join('、');
+                    }
+                    messages.set(slot.name, slot.name + ' · ' + (state === 'missing' ? labels.guestMissing : labels[state]));
+                    report.textContent = [...messages.values()].join('　');
+                });
                 view.update(result.data.slots);
+                frame.style.visibility = '';
             } catch {
                 if (seq === token) status.textContent = labels.error;
             }
         }
-        frame.onload = () => {
-            if (!url) return;
-            if (!frame.contentDocument?.body) status.textContent = labels.page;
-            else simulate();
-        };
-        function begin() {
+        async function begin() {
+            resetPreview();
             sim.hidden = false;
             sim.classList.add('sk-full');
-            openPage();
+            const target = pageTarget();
+            if (!target) return;
+            status.textContent = labels.loading;
+            const seq = token;
+            const controller = new AbortController();
+            pending = controller;
+            const timeout = setTimeout(() => controller.abort(), 15000);
+            let html;
+            try {
+                html = await window.scheduleKitGuest(target, controller.signal);
+            } catch (error) {
+                if (seq === token) status.textContent = error.message === labels.guestLogin ? labels.guestLogin : labels.guestError;
+                return;
+            } finally {
+                clearTimeout(timeout);
+            }
+            if (seq !== token) return;
+            const next = frame.cloneNode(false);
+            next.style.visibility = 'hidden';
+            next.onload = () => {
+                if (seq !== token || next !== frame) return;
+                const doc = next.contentDocument;
+                if (!doc?.body || doc.URL !== 'about:srcdoc') {
+                    status.textContent = labels.guestError;
+                    return;
+                }
+                const inspectLink = event => {
+                    const anchor = event.target.closest('a[href],area[href]');
+                    if (!anchor) return;
+                    event.preventDefault();
+                    link.textContent = labels.guestLink + ' · ' + anchor.href;
+                };
+                doc.addEventListener('click', inspectLink, true);
+                doc.addEventListener('auxclick', inspectLink, true);
+                url = target;
+                simulate();
+            };
+            next.srcdoc = html;
+            frame.replaceWith(next);
+            frame = next;
         }
-        function phase(which) {
+        function phase(which, refresh = true) {
             const key = which === 'after' ? 'end' : 'start';
             const value = editor ? field(key).value : field('id').selectedOptions[0].dataset[key];
             if (!value) return;
             const date = new Date(value + 'Z');
             if (which === 'before') date.setUTCMinutes(date.getUTCMinutes() - 1);
             field('at').value = date.toISOString().slice(0, 19);
-            if (url) simulate();
+            if (refresh && url) simulate();
         }
         button('simulate', begin);
         for (const key of ['before', 'during', 'after']) button(key, () => phase(key));
@@ -207,11 +264,16 @@
             const first = rows.find(row => row.querySelector('input').checked);
             field('target').value = first.dataset.url;
             viewport(first.dataset.device === 'all' ? 'desktop' : first.dataset.device);
-            phase('during');
+            phase('during', false);
             begin();
         });
         else {
-            field('id').onchange = () => phase('during');
+            field('id').onchange = () => {
+                const target = field('id').selectedOptions[0].dataset.url;
+                if (target) field('target').value = target;
+                phase('during', false);
+                if (sim.classList.contains('sk-full')) begin();
+            };
             form.onsubmit = event => { event.preventDefault(); begin(); };
         }
         return;

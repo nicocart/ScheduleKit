@@ -48,6 +48,7 @@ foreach ( [ 10 => 'Main', 12 => 'Tie', 16 => 'Flash', 20 => 'Tie', 23 => 'Main' 
 expect( ScheduleKit\snapshot( $schedule, 30 )['slots'], [] );
 expect( ScheduleKit\snapshot( $schedule, 16, true )['names'], [ 'Staff only' ] );
 expect( ScheduleKit\snapshot( $schedule, 16, true )['slots'][0]['name'], 'Hero placement' );
+expect( ScheduleKit\snapshot( $schedule, 16, true )['slots'][0]['campaign'], 'Staff only' );
 // RC4 could keep the same artwork in the saved slot and in the precompiled option.
 $legacy = $schedule;
 $legacy[1]['default'] = [ 'image' => '/campaign.webp' ];

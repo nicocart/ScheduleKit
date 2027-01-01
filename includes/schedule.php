@@ -23,7 +23,10 @@ function snapshot( array $schedule, float $now, bool $preview = false ): array {
         }
         if ( ! empty( $winner['asset'] ) ) {
             $target = $slot['target'];
-            if ( $preview ) $target['name'] = $slot['name'];
+            if ( $preview ) {
+                $target['name'] = $slot['name'];
+                $target['campaign'] = $winner['name'];
+            }
             $current[] = $target + [ 'asset' => $winner['asset'], 'until' => $winner['end'] ];
         }
         if ( $preview && $winner ) {

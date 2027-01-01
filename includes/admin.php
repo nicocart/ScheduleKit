@@ -52,6 +52,9 @@ add_action( 'admin_enqueue_scripts', function ( $hook ) {
             wp_enqueue_media();
         }
         engine();
+        if ( 'schedulekit-slots' !== $_GET['page'] ) {
+            wp_enqueue_script( 'schedulekit-guest', $base . 'guest.js', [], version(), true );
+        }
         if ( isset( $_GET['edit'] ) ) {
             wp_enqueue_script( 'schedulekit-sources', $base . 'sources.js', [], version(), true );
             wp_localize_script( 'schedulekit-sources', 'skSources', [
@@ -77,6 +80,10 @@ add_action( 'admin_enqueue_scripts', function ( $hook ) {
             'select' => __( '選取圖片', 'schedulekit' ), 'matches' => __( '匹配數量', 'schedulekit' ),
             'size' => __( '與版位尺寸不同，請確認裁切效果。', 'schedulekit' ),
             'page' => __( '請確認為可嵌入的本站前台頁面，且與後台同源。', 'schedulekit' ),
+            'guestError' => __( '無法取得訪客頁面。請填入本站可公開瀏覽的完整網址，並確認沒有重新導向。', 'schedulekit' ),
+            'guestLogin' => __( '頁面含有登入資訊，已停止預覽。請檢查網站快取。', 'schedulekit' ),
+            'guestMissing' => __( '未找到版位，請改用實際顯示此內容的公開頁面。', 'schedulekit' ),
+            'guestLink' => __( '預覽連結（不會跳轉）', 'schedulekit' ),
             'pick' => __( '點選模式', 'schedulekit' ), 'interact' => __( '正常互動', 'schedulekit' ),
             'none' => __( '顯示原始頁面內容', 'schedulekit' ),
             'error' => __( '預覽讀取失敗，請重新整理。', 'schedulekit' ),
@@ -181,6 +188,7 @@ add_action( 'admin_post_schedulekit_save', function () {
 
 add_action( 'wp_ajax_schedulekit_preview', function () {
     authorize();
+    nocache_headers();
     $data = wp_unslash( $_POST );
     try {
         $slots = records( SLOT );
@@ -196,6 +204,7 @@ add_action( 'wp_ajax_schedulekit_preview', function () {
         }
         $time = timestamp( $data['at'] );
         $result = snapshot( compile_schedule( $slots, $campaigns ), $time, true );
+        $result['selected'] = $id ? $campaigns[ $id ]['name'] : null;
         wp_send_json_success( $result );
     } catch ( \InvalidArgumentException $e ) {
         wp_send_json_error( $e->getMessage() );
